@@ -21,7 +21,7 @@ Ordered by value. Check off as completed.
 
 ## Phase E: Polish
 - [x] 10. Add engine sound and ambient audio.
-- [ ] 11. Add mobile touch controls.
+- [x] 11. Add mobile touch controls.
 - [ ] 12. Add minimap landmark icons and zoom.
 - [ ] 13. Add simple traffic AI.
 - [ ] 14. Add cloud and fog weather effects.

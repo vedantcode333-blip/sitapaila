@@ -235,4 +235,26 @@ if (playBtn) playBtn.addEventListener("click", () => { started = true; if (menuE
 if (carBtn) carBtn.addEventListener("click", () => { useMotorcycle = false; car.visible = true; motorcycle.visible = inCar; });
 if (motoBtn) motoBtn.addEventListener("click", () => { useMotorcycle = true; car.visible = false; motorcycle.visible = inCar; });
 
+const touchEl = document.getElementById("touch");
+const touch2El = document.getElementById("touch2");
+if ("ontouchstart" in window) {
+  if (touchEl) touchEl.style.display = "block";
+  if (touch2El) touch2El.style.display = "block";
+}
+document.querySelectorAll("#touch button, #touch2 button").forEach((btn) => {
+  const key = btn.getAttribute("data-key");
+  if (!key) return;
+  btn.addEventListener("touchstart", (e) => {
+    e.preventDefault();
+    if (key === "f" || key === "m" || key === "p") {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+    } else {
+      keys[key] = true;
+    }
+  });
+  btn.addEventListener("touchend", () => {
+    if (!(key === "f" || key === "m" || key === "p")) keys[key] = false;
+  });
+});
+
 animate();

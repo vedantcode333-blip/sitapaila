@@ -13,6 +13,16 @@
   <body>
     <div id="app"></div>
     <div id="hud"></div>
+    <div id="touch" style="position:fixed;bottom:20px;left:20px;z-index:15;display:none;">
+      <button data-key="w" style="position:absolute;left:40px;top:0;">W</button>
+      <button data-key="a" style="position:absolute;left:0;top:40px;">A</button>
+      <button data-key="s" style="position:absolute;left:40px;top:80px;">S</button>
+      <button data-key="d" style="position:absolute;left:80px;top:40px;">D</button>
+    </div>
+    <div id="touch2" style="position:fixed;bottom:20px;right:20px;z-index:15;display:none;">
+      <button data-key="f">F</button>
+      <button data-key="m">M</button>
+    </div>
     <div id="menu" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,0.7);color:#fff;z-index:20;">
       <h1>Sitapaila Open World</h1>
       <button id="playBtn">Play</button>
