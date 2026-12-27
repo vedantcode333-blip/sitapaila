@@ -43,7 +43,7 @@ Ordered by value. Check off as completed.
 - [x] 26. Minimap route overlay and turn-by-turn prompts.
 - [x] 27. Parking and mission objectives.
 - [x] 28. Vehicle interiors and first-person camera.
-- [ ] 29. Photo mode with free camera.
+- [x] 29. Photo mode with free camera.
 - [ ] 30. Weather hazards affecting physics.
 - [ ] 31. Replay system for drives.
 - [ ] 32. Server-side anti-cheat and player profiles.

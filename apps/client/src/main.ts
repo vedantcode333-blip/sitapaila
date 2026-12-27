@@ -70,6 +70,7 @@ let missionTimer = 60;
 let missionScore = 0;
 let damage = 0;
 let firstPerson = false;
+let photoMode = false;
 
 function saveState() {
   try {
@@ -214,6 +215,12 @@ window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   
   if (e.key.toLowerCase() === "p") { rainEnabled = !rainEnabled; rain.visible = rainEnabled; }
   if (e.key.toLowerCase() === "h") { damage = 0; }
   if (e.key.toLowerCase() === "v") { firstPerson = !firstPerson; }
+  if (e.key.toLowerCase() === "k") {
+    photoMode = !photoMode;
+    const hudEl = document.getElementById("hud");
+    if (hudEl) hudEl.style.display = photoMode ? "none" : "block";
+    if (minimap) (minimap as any).canvas.style.display = photoMode ? "none" : "block";
+  }
   if (e.key.toLowerCase() === "o") {
     missionActive = true;
     missionIndex = 0;
