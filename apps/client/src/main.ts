@@ -231,6 +231,9 @@ window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   
   if (e.key.toLowerCase() === "l") {
     if (replayData.length > 0) { replayPlaying = !replayPlaying; replayIndex = 0; ghost.visible = replayPlaying; }
   }
+  if (e.key.toLowerCase() === "c") {
+    if (minimap) { minimap.colorblind = !minimap.colorblind; }
+  }
   if (e.key.toLowerCase() === "k") {
     photoMode = !photoMode;
     const hudEl = document.getElementById("hud");

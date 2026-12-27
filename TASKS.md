@@ -48,5 +48,5 @@ Ordered by value. Check off as completed.
 - [x] 31. Replay system for drives.
 - [x] 32. Server-side anti-cheat and player profiles.
 - [x] 33. Night lighting details (street lamps, windows).
-- [ ] 34. Accessibility options.
+- [x] 34. Accessibility options.
 EOF

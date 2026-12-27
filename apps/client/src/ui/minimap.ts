@@ -11,6 +11,7 @@ export class Minimap {
   size: number;
   zoom: number = 1;
   route: { x: number; z: number }[] = [];
+  colorblind: boolean = false;
 
   constructor(roads: { coords: [number, number][] }[], bounds: { minX: number; maxX: number; minZ: number; maxZ: number }, landmarks: MiniLandmark[] = [], size = 180) {
     this.roads = roads;
@@ -61,7 +62,7 @@ export class Minimap {
       return { mx, my: my2 };
     };
     // roads
-    ctx.strokeStyle = "#666";
+    ctx.strokeStyle = this.colorblind ? "#000" : "#666";
     ctx.lineWidth = 1;
     for (const r of this.roads) {
       if (r.coords.length < 2) continue;
@@ -97,7 +98,7 @@ export class Minimap {
     }
     // player
     const pp = toMap(playerX, playerZ);
-    ctx.fillStyle = "#ff4444";
+    ctx.fillStyle = this.colorblind ? "#0000ff" : "#ff4444";
     ctx.beginPath();
     ctx.arc(pp.mx, pp.my, 4, 0, Math.PI * 2);
     ctx.fill();
