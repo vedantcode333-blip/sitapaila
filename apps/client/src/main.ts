@@ -61,6 +61,7 @@ let navigator: Navigator | null = null;
 let navLine: THREE.Line | null = null;
 let navDestIndex = 0;
 let landmarkList: any[] = [];
+let damage = 0;
 const clouds: THREE.Mesh[] = [];
 const trafficLights: THREE.Mesh[] = [];
 const cloudGeo = new THREE.PlaneGeometry(80, 40);
@@ -98,6 +99,12 @@ async function load() {
   });
   // place car at physics body start
   car.position.copy(physics.carBody.translation() as any);
+  physics.onCollision((h1, h2) => {
+    const handles = [physics!.carBody.collider(0).handle, physics!.motorcycleBody.collider(0).handle];
+    if (handles.includes(h1) || handles.includes(h2)) {
+      if (Math.abs(carSpeed) > 8) damage = Math.min(100, damage + Math.abs(carSpeed) * 0.3);
+    }
+  });
 
   const rg = buildRoads(roadsRes.roads, terrain);
   roadsGroup = rg;
@@ -152,6 +159,7 @@ let useMotorcycle = false;
 const keys: Record<string, boolean> = {};
 window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   if (e.key.toLowerCase() === "r") { carSpeed = 0; carYaw = 0; if (physics) { const body = useMotorcycle ? physics.motorcycleBody : physics.carBody; body.setTranslation({ x: 0, y: 5, z: 0 }, true); body.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
   if (e.key.toLowerCase() === "p") { rainEnabled = !rainEnabled; rain.visible = rainEnabled; }
+  if (e.key.toLowerCase() === "h") { damage = 0; }
   if (e.key.toLowerCase() === "n") {
     if (landmarkList.length && navigator) {
       const lm = landmarkList[navDestIndex % landmarkList.length];
@@ -251,7 +259,7 @@ function animate() {
       if (useMotorcycle) motorcycle.rotation.z = ((keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0)) * 0.35;
       if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
       if (mp) mp.update(dt, car.position, carYaw);
-      hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s (Rapier) | F exit";
+      hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s | Damage: " + damage.toFixed(0) + " | F exit, H repair";
       camera.position.lerp(new THREE.Vector3(car.position.x + 18, car.position.y + 10, car.position.z + 18), 0.08);
       controls.target.lerp(car.position, 0.2);
     } else {
@@ -265,7 +273,7 @@ function animate() {
       // keep on terrain
       const terrainH = terrain ? terrain.heightAt(player.position.x, player.position.z) : player.position.y;
       player.position.y = terrainH + 1;
-      hud.textContent = "On foot | F enter (near car)";
+      hud.textContent = "On foot | Damage: " + damage.toFixed(0) + " | F enter (near car)";
       camera.position.lerp(new THREE.Vector3(player.position.x + 8, player.position.y + 6, player.position.z + 8), 0.1);
       controls.target.lerp(player.position, 0.2);
     }
@@ -284,6 +292,8 @@ function animate() {
     }
   }
   audio.update(inCar ? carSpeed : 0);
+  const carMat = car.material as THREE.MeshStandardMaterial;
+  carMat.color.setRGB(1, 1 - (damage / 100) * 0.8, 1 - (damage / 100) * 0.8);
   if (traffic) traffic.update(dt);
   for (const c of clouds) { c.position.x += 5 * dt; if (c.position.x > 1500) c.position.x = -1500; }
   for (let i = 0; i < trafficLights.length; i++) {

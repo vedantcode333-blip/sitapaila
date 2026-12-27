@@ -33,7 +33,7 @@ Ordered by value. Check off as completed.
 - [x] 18. Multiplayer rooms, server validation, and interpolation.
 - [x] 19. Water bodies and rivers from OSM.
 - [x] 20. Traffic lights and AI pathfinding.
-- [ ] 21. Vehicle damage and repair.
+- [x] 21. Vehicle damage and repair.
 - [ ] 22. Day/night lighting with shadows and headlights.
 - [ ] 23. Sound effects for collisions and environment.
 - [ ] 24. Mobile performance tuning and touch UI polish.

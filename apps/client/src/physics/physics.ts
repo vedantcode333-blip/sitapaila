@@ -8,6 +8,7 @@ export interface PhysicsWorld {
   carBody: RAPIER.RigidBody;
   motorcycleBody: RAPIER.RigidBody;
   step: (dt: number) => void;
+  onCollision: (cb: (h1: number, h2: number) => void) => void;
 }
 
 export async function createPhysics(terrain: Terrain): Promise<PhysicsWorld> {
@@ -46,9 +47,14 @@ export async function createPhysics(terrain: Terrain): Promise<PhysicsWorld> {
   const motoCollider = RAPIER.ColliderDesc.cuboid(0.5, 0.75, 1.5);
   world.createCollider(motoCollider, motorcycleBody);
 
+  const eventQueue = new RAPIER.EventQueue(true);
+  const collisionCbs: ((h1: number, h2: number) => void)[] = [];
   const step = (dt: number) => {
-    world.step();
+    world.step(eventQueue);
+    eventQueue.drainCollisionEvents((h1, h2, started) => {
+      if (started) for (const cb of collisionCbs) cb(h1, h2);
+    });
   };
 
-  return { rapier: RAPIER, world, carBody, motorcycleBody, step };
+  return { rapier: RAPIER, world, carBody, motorcycleBody, step, onCollision: (cb) => collisionCbs.push(cb) };
 }
