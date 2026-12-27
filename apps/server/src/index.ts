@@ -104,10 +104,14 @@ io.on("connection", (socket) => {
     socket.emit("spawn", { x: p.x, y: p.y, z: p.z, yaw: p.yaw });
   });
 
+  let lastSubmit = 0;
   socket.on("leaderboard:submit", (name: string, score: number) => {
-    const safeName = (typeof name === "string" ? name : "Player").slice(0, 24);
-    const safeScore = typeof score === "number" ? Math.max(0, Math.floor(score)) : 0;
-    try { insertScore.run(safeName, safeScore, Date.now()); } catch (e) { console.error(e); }
+    const now = Date.now();
+    if (now - lastSubmit < 5000) return;
+    lastSubmit = now;
+    const safeName = (typeof name === "string" ? name.trim() : "Player").slice(0, 24) || "Player";
+    const safeScore = typeof score === "number" ? Math.max(0, Math.min(100000, Math.floor(score))) : 0;
+    try { insertScore.run(safeName, safeScore, now); } catch (e) { console.error(e); }
   });
 
   socket.on("leaderboard:get", () => {

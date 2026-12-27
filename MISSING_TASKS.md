@@ -5,7 +5,7 @@
 - [x] 47. Make multiplayer testable in preview.
 - [ ] 48. Native mobile app wrapper.
 - [ ] 49. Verify VR support.
-- [ ] 50. Leaderboard authentication and validation.
+- [x] 50. Leaderboard authentication and validation.
 - [ ] 51. Add PWA icons.
 - [ ] 52. Error handling for missing data files.
 - [ ] 53. Add CI/CD pipeline.
