@@ -146,6 +146,18 @@ load().catch((e) => { console.error(e); hud.textContent = "Load error: " + e; })
 // car
 const car = new THREE.Mesh(new THREE.BoxGeometry(4, 1.5, 2), new THREE.MeshStandardMaterial({ color: 0xcc3333 }));
 scene.add(car);
+const headlights: THREE.SpotLight[] = [];
+for (const side of [-1, 1]) {
+  const hl = new THREE.SpotLight(0xffffff, 0, 80, Math.PI / 8, 0.4, 1);
+  hl.position.set(side * 1.2, 0.8, -1);
+  const target = new THREE.Object3D();
+  target.position.set(side * 1.2, 0.8, -20);
+  car.add(hl);
+  car.add(target);
+  hl.target = target;
+  hl.castShadow = true;
+  headlights.push(hl);
+}
 let carSpeed = 0;
 let carYaw = 0;
 let inCar = true;
@@ -227,6 +239,8 @@ function animate() {
   const sky = new THREE.Color().lerpColors(new THREE.Color(0x05051a), new THREE.Color(0x87aecd), Math.max(0, Math.sin(sunAngle)));
   scene.background = sky;
   scene.fog = new THREE.Fog(sky, 200, 2500);
+  const night = sun.intensity < 0.3;
+  for (const hl of headlights) hl.intensity = night ? 2 : 0;
   if (rainEnabled) {
     for (let i = 0; i < rainCount; i++) {
       rainPos[i * 3 + 1] -= 60 * dt;
