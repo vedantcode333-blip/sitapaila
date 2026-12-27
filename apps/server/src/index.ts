@@ -28,6 +28,11 @@ db.exec(`CREATE TABLE IF NOT EXISTS leaderboard (
   score INTEGER NOT NULL,
   created_at INTEGER NOT NULL
 )`);
+db.exec(`CREATE TABLE IF NOT EXISTS saves (
+  client_id TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+)`);
 
 interface PlayerState { id: string; room: string; name: string; x: number; y: number; z: number; yaw: number; lastT: number; }
 
@@ -39,6 +44,8 @@ const loadStmt = db.prepare(`SELECT room,x,y,z,yaw FROM players WHERE id=?`);
 const upsertProfile = db.prepare(`INSERT INTO profiles (id,name,created_at) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name`);
 const insertScore = db.prepare(`INSERT INTO leaderboard (name,score,created_at) VALUES (?,?,?)`);
 const topScores = db.prepare(`SELECT name,score FROM leaderboard ORDER BY score DESC, created_at ASC LIMIT 10`);
+const upsertSave = db.prepare(`INSERT INTO saves (client_id,data,updated_at) VALUES (?,?,?) ON CONFLICT(client_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at`);
+const getSave = db.prepare(`SELECT data FROM saves WHERE client_id=?`);
 const getProfile = db.prepare(`SELECT name FROM profiles WHERE id=?`);
 
 function clamp(v: number, min: number, max: number) { return Math.max(min, Math.min(max, v)); }
@@ -116,6 +123,17 @@ io.on("connection", (socket) => {
 
   socket.on("leaderboard:get", () => {
     try { socket.emit("leaderboard:data", topScores.all()); } catch (e) { console.error(e); }
+  });
+
+  socket.on("save:put", (clientId: string, data: any) => {
+    try { upsertSave.run(String(clientId).slice(0, 64), JSON.stringify(data), Date.now()); } catch (e) { console.error(e); }
+  });
+  socket.on("save:get", (clientId: string) => {
+    try {
+      const row: any = getSave.get(String(clientId).slice(0, 64));
+      if (row) socket.emit("save:data", JSON.parse(row.data));
+      else socket.emit("save:data", null);
+    } catch (e) { console.error(e); }
   });
 
   socket.on("disconnect", () => {

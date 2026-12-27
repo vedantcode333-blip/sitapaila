@@ -56,6 +56,11 @@ export class MultiplayerClient {
   joinRoom(name: string) { this.socket.emit("room:join", name); }
   submitScore(name: string, score: number) { this.socket.emit("leaderboard:submit", name, score); }
   requestLeaderboard() { this.socket.emit("leaderboard:get"); }
+  saveState(data: any) { this.socket.emit("save:put", this.clientId, data); }
+  loadState(cb: (d: any) => void) {
+    this.socket.emit("save:get", this.clientId);
+    this.socket.once("save:data", (d: any) => cb(d));
+  }
 
   update(dt: number, selfPos: THREE.Vector3, selfYaw: number) {
     // send
