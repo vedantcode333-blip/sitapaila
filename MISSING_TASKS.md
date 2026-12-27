@@ -9,6 +9,6 @@
 - [x] 51. Add PWA icons.
 - [x] 52. Error handling for missing data files.
 - [x] 53. Add CI/CD pipeline.
-- [ ] 54. Add localization.
+- [x] 54. Add localization.
 - [ ] 55. Sync replay and save to server.
 - [ ] 56. Improve accessibility (screen reader).

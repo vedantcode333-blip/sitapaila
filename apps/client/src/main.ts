@@ -11,6 +11,7 @@ import { buildVegetation } from "./vegetation/vegetation";
 import { buildStreetlights } from "./props/props";
 import { AudioEngine } from "./audio/audio";
 import { TrafficManager } from "./traffic/traffic";
+import { t, setLang, lang } from "./i18n/i18n";
 import { VRButton } from "three/examples/jsm/webxr/VRButton.js";
 import { PedestrianManager } from "./pedestrians/pedestrians";
 import { buildWater } from "./water/water";
@@ -159,7 +160,7 @@ for (let i = 0; i < 12; i++) {
 }
 
 async function load() {
-  hud.textContent = "Loading data...";
+  hud.textContent = t("loading");
   let loaded;
   try {
     loaded = await Promise.all([
@@ -273,6 +274,7 @@ const keys: Record<string, boolean> = {};
 window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   if (e.key.toLowerCase() === "r") { carSpeed = 0; carYaw = 0; if (physics) { const body = useMotorcycle ? physics.motorcycleBody : physics.carBody; body.setTranslation({ x: 0, y: 5, z: 0 }, true); body.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
   if (e.key.toLowerCase() === "p") { rainEnabled = !rainEnabled; rain.visible = rainEnabled; }
   if (e.key.toLowerCase() === "h") { damage = 0; }
+  if (e.key.toLowerCase() === "l") { setLang(lang() === "en" ? "ne" : "en"); }
   if (e.key === "=" || e.key === "+") { maxSpeedBase = Math.min(80, maxSpeedBase + 5); }
   if (e.key === "-" || e.key === "_") { maxSpeedBase = Math.max(20, maxSpeedBase - 5); }
   if (e.key.toLowerCase() === "v") { firstPerson = !firstPerson; }
