@@ -33,7 +33,7 @@
 - [x] Node.js server (apps/server, Socket.IO)
 - [x] WebSockets player sync (basic)
 - [ ] Server-side validation and rooms
-- [ ] SQLite persistence
+- [x] SQLite persistence (player last position)
 
 ## Phase 5: UI
 - [ ] Main menu
