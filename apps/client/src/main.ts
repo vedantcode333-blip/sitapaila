@@ -12,6 +12,11 @@ import { buildStreetlights } from "./props/props";
 import { AudioEngine } from "./audio/audio";
 import { TrafficManager } from "./traffic/traffic";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { t, setLang, lang } from "./i18n/i18n";
 import { VRButton } from "three/examples/jsm/webxr/VRButton.js";
@@ -47,7 +52,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.target.set(0, 0, 0);
 
-const sun = new THREE.DirectionalLight(0xfff4e0, 1.2);
+const sun = new THREE.DirectionalLight(0xfff4e0, 1.5);
 sun.position.set(200, 400, 100);
 sun.castShadow = !isMobile;
 sun.shadow.mapSize.set(2048, 2048);
@@ -58,8 +63,15 @@ sun.shadow.camera.right = 1500;
 sun.shadow.camera.top = 1500;
 sun.shadow.camera.bottom = -1500;
 scene.add(sun);
-scene.add(new THREE.AmbientLight(0xffffff, 0.35));
-scene.add(new THREE.HemisphereLight(0x87ceeb, 0x3a5f2a, 0.4));
+scene.add(new THREE.AmbientLight(0xffffff, 0.45));
+scene.add(new THREE.HemisphereLight(0x87ceeb, 0x3a5f2a, 0.5));
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.25, 0.4, 0.85);
+composer.addPass(bloomPass);
+composer.addPass(new SMAAPass(window.innerWidth, window.innerHeight));
+composer.addPass(new OutputPass());
 
 let terrain: Terrain | null = null;
 let physics: PhysicsWorld | null = null;
@@ -399,6 +411,7 @@ window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
 });
 
 const clock = new THREE.Clock();
@@ -417,7 +430,7 @@ scene.add(rain);
 function animate() {
     // requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (!started) { renderer.render(scene, camera); return; }
+  if (!started) { composer.render(); return; }
   dayTime = (dayTime + dt / 120) % 1;
   const sunAngle = dayTime * Math.PI * 2;
   sun.position.set(Math.cos(sunAngle) * 500, Math.sin(sunAngle) * 400 + 100, Math.sin(sunAngle) * 200);
@@ -575,7 +588,7 @@ function animate() {
     if (green) { mat.color.set(0x00ff00); mat.emissive.set(0x003300); }
     else { mat.color.set(0xff0000); mat.emissive.set(0x330000); }
   }
-  renderer.render(scene, camera);
+  composer.render();
 }
 const menuEl = document.getElementById("menu");
 const playBtn = document.getElementById("playBtn");
