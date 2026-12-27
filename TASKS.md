@@ -16,6 +16,6 @@ Ordered by value. Check off as completed.
 - [x] 7. Day/night refinements and weather.
 
 ## Phase D: Quality
-- [ ] 8. Automated tests for geospatial transforms and gameplay.
+- [x] 8. Automated tests for geospatial transforms and gameplay.
 - [ ] 9. Multiplayer server validation and rooms.
 EOF
