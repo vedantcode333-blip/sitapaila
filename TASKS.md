@@ -40,7 +40,7 @@ Ordered by value. Check off as completed.
 
 ## Phase G: Follow-up ideas (ranked)
 - [x] 25. Save and restore full game state.
-- [ ] 26. Minimap route overlay and turn-by-turn prompts.
+- [x] 26. Minimap route overlay and turn-by-turn prompts.
 - [ ] 27. Parking and mission objectives.
 - [ ] 28. Vehicle interiors and first-person camera.
 - [ ] 29. Photo mode with free camera.
