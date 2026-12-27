@@ -8,7 +8,7 @@ Ordered by value. Check off as completed.
 
 ## Phase B: Gameplay
 - [x] 3. Motorcycle physics and vehicle switching.
-- [ ] 4. Road surfaces with markings and lane detail.
+- [x] 4. Road surfaces with markings and lane detail.
 - [ ] 5. Main menu, vehicle selection, and settings.
 
 ## Phase C: Content

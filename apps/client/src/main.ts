@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Terrain } from "./terrain/terrain";
 import { buildRoads } from "./roads/roads";
+import { buildRoadMarkings } from "./roads/markings";
 import { buildBuildings } from "./buildings/buildings";
 import { buildLandmarks } from "./landmarks/landmarks";
 import { createPhysics, PhysicsWorld } from "./physics/physics";
@@ -77,6 +78,7 @@ async function load() {
 
   const roadsMesh = buildRoads(roadsRes.roads, terrain);
   scene.add(roadsMesh);
+  scene.add(buildRoadMarkings(roadsRes.roads, terrain));
   buildStreetlights(roadsRes.roads, terrain, scene);
   minimap = new Minimap(roadsRes.roads, { minX: demMeta.minX, maxX: demMeta.maxX, minZ: demMeta.minZ, maxZ: demMeta.maxZ });
 
