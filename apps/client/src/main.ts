@@ -78,6 +78,30 @@ let maxSpeedBase = 40;
 let damage = 0;
 let firstPerson = false;
 let photoMode = false;
+let editMode = false;
+let editPoints: THREE.Vector3[] = [];
+let editLine: THREE.Line | null = null;
+function rebuildEditLine() {
+  if (editLine) { scene.remove(editLine); editLine.geometry.dispose(); editLine = null; }
+  if (editPoints.length < 2) return;
+  const geo = new THREE.BufferGeometry().setFromPoints(editPoints);
+  editLine = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffff00 }));
+  scene.add(editLine);
+}
+renderer.domElement.addEventListener("click", (ev) => {
+  if (!editMode) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  const mouse = new THREE.Vector2(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(mouse, camera);
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const pt = new THREE.Vector3();
+  if (ray.ray.intersectPlane(plane, pt)) {
+    const y = terrain ? terrain.heightAt(pt.x, pt.z) : 0;
+    editPoints.push(new THREE.Vector3(pt.x, y + 0.5, pt.z));
+    rebuildEditLine();
+  }
+});
 let roomBrowserOpen = false;
 let leaderboardOpen = false;
 let replayRecording = false;
@@ -254,6 +278,9 @@ window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   
     leaderboardOpen = !leaderboardOpen;
     if (leaderboardOpen && mp) mp.requestLeaderboard();
   }
+  if (e.key.toLowerCase() === "e") { editMode = !editMode; }
+  if (e.key === "Enter") { editMode = false; }
+  if (e.key === "Backspace" && editMode && editPoints.length) { editPoints.pop(); rebuildEditLine(); }
   if (e.key.toLowerCase() === "c") {
     if (minimap) { minimap.colorblind = !minimap.colorblind; }
   }

@@ -57,7 +57,7 @@ Ordered by value. Check off as completed.
 - [x] 38. Vehicle upgrades and tuning.
 - [x] 39. Pedestrian and cyclist traffic.
 - [x] 40. Dynamic events (accidents, closures).
-- [ ] 41. Track editor for custom routes.
+- [x] 41. Track editor for custom routes.
 - [ ] 42. VR support.
 - [ ] 43. Modding support.
 - [ ] 44. Mobile app wrapper.
