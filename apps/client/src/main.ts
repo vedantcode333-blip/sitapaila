@@ -53,6 +53,7 @@ let physics: PhysicsWorld | null = null;
 let minimap: Minimap | null = null;
 let mp: MultiplayerClient | null = null;
 let buildingsGroup: THREE.Group | null = null;
+let roadsGroup: THREE.Group | null = null;
 const audio = new AudioEngine();
 let traffic: TrafficManager | null = null;
 let navigator: Navigator | null = null;
@@ -96,8 +97,9 @@ async function load() {
   // place car at physics body start
   car.position.copy(physics.carBody.translation() as any);
 
-  const roadsMesh = buildRoads(roadsRes.roads, terrain);
-  scene.add(roadsMesh);
+  const rg = buildRoads(roadsRes.roads, terrain);
+  roadsGroup = rg;
+  scene.add(rg);
   scene.add(buildRoadMarkings(roadsRes.roads, terrain));
   buildStreetlights(roadsRes.roads, terrain, scene);
   traffic = new TrafficManager(scene, terrain, roadsRes.roads);
@@ -258,6 +260,12 @@ function animate() {
     for (const child of buildingsGroup.children as THREE.Mesh[]) {
       const center = child.userData.center as THREE.Vector3;
       child.visible = camera.position.distanceTo(center) < 1000;
+    }
+  }
+  if (roadsGroup) {
+    for (const child of roadsGroup.children as THREE.Mesh[]) {
+      const center = child.userData.center as THREE.Vector3;
+      child.visible = camera.position.distanceTo(center) < 1200;
     }
   }
   audio.update(inCar ? carSpeed : 0);

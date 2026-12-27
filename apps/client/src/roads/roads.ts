@@ -3,10 +3,15 @@ import { Terrain } from "../terrain/terrain";
 
 export interface RoadData { id: number; highway: string; name?: string; coords: [number, number][]; }
 
-export function buildRoads(roads: RoadData[], terrain: Terrain): THREE.Mesh {
-  const verts: number[] = [];
-  const idxs: number[] = [];
-  let v = 0;
+const CHUNK = 200;
+
+export function buildRoads(roads: RoadData[], terrain: Terrain): THREE.Group {
+  const chunks = new Map<string, { verts: number[]; idxs: number[]; v: number }>();
+  const getChunk = (cx: number, cz: number) => {
+    const key = `${Math.floor(cx / CHUNK)},${Math.floor(cz / CHUNK)}`;
+    if (!chunks.has(key)) chunks.set(key, { verts: [], idxs: [], v: 0 });
+    return { key, c: chunks.get(key)! };
+  };
   const widthFor = (h: string): number => {
     if (h === "motorway" || h === "trunk") return 12;
     if (h === "primary") return 9;
@@ -15,9 +20,13 @@ export function buildRoads(roads: RoadData[], terrain: Terrain): THREE.Mesh {
     if (h === "residential" || h === "living_street") return 4.5;
     return 5;
   };
+
   for (const r of roads) {
     const pts = r.coords;
     if (pts.length < 2) continue;
+    const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+    const cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    const { key, c } = getChunk(cx, cz);
     const hw = widthFor(r.highway) / 2;
     const left: number[][] = [];
     const right: number[][] = [];
@@ -34,24 +43,33 @@ export function buildRoads(roads: RoadData[], terrain: Terrain): THREE.Mesh {
       left.push([p[0] + nx * hw, y, p[1] + nz * hw]);
       right.push([p[0] - nx * hw, y, p[1] - nz * hw]);
     }
+    const v0 = c.v;
     for (let i = 0; i < pts.length - 1; i++) {
-      const a = v + i * 2;
+      const a = v0 + i * 2;
       const b = a + 1;
-      const c = a + 2;
+      const c2 = a + 2;
       const d = a + 3;
-      idxs.push(a, c, b, b, c, d);
+      c.idxs.push(a, c2, b, b, c2, d);
     }
     for (let i = 0; i < pts.length; i++) {
-      verts.push(...left[i], ...right[i]);
+      c.verts.push(...left[i], ...right[i]);
     }
-    v += pts.length * 2;
+    c.v += pts.length * 2;
+    // store center on chunk mesh later
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
-  geo.setIndex(idxs);
-  geo.computeVertexNormals();
+
   const mat = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.95, metalness: 0.0 });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  return mesh;
+  const group = new THREE.Group();
+  for (const [key, c] of chunks) {
+    const [cx, cz] = key.split(",").map(Number);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(c.verts, 3));
+    geo.setIndex(c.idxs);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    mesh.userData.center = new THREE.Vector3(cx * CHUNK + CHUNK / 2, 0, cz * CHUNK + CHUNK / 2);
+    group.add(mesh);
+  }
+  return group;
 }
