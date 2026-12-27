@@ -3,8 +3,8 @@
 - [x] 45. Add automated coordinate tests.
 - [x] 46. Improve landmark models.
 - [x] 47. Make multiplayer testable in preview.
-- [ ] 48. Native mobile app wrapper.
-- [ ] 49. Verify VR support.
+- [x] 48. Native mobile app wrapper.
+- [x] 49. Verify VR support.
 - [x] 50. Leaderboard authentication and validation.
 - [x] 51. Add PWA icons.
 - [x] 52. Error handling for missing data files.
