@@ -6,6 +6,7 @@ export interface PhysicsWorld {
   rapier: typeof RAPIER;
   world: RAPIER.World;
   carBody: RAPIER.RigidBody;
+  motorcycleBody: RAPIER.RigidBody;
   step: (dt: number) => void;
 }
 
@@ -39,9 +40,15 @@ export async function createPhysics(terrain: Terrain): Promise<PhysicsWorld> {
   const carCollider = RAPIER.ColliderDesc.cuboid(2, 0.75, 1);
   world.createCollider(carCollider, carBody);
 
+  const motoDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(0, terrain.heightAt(0, 0) + 2, 0);
+  const motorcycleBody = world.createRigidBody(motoDesc);
+  motorcycleBody.lockRotations(true, true);
+  const motoCollider = RAPIER.ColliderDesc.cuboid(0.5, 0.75, 1.5);
+  world.createCollider(motoCollider, motorcycleBody);
+
   const step = (dt: number) => {
     world.step();
   };
 
-  return { rapier: RAPIER, world, carBody, step };
+  return { rapier: RAPIER, world, carBody, motorcycleBody, step };
 }

@@ -85,8 +85,9 @@ async function load() {
   physics = await createPhysics(terrain);
   mp = new MultiplayerClient(scene, (p) => {
     if (physics) {
-      physics.carBody.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
-      physics.carBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      const body = useMotorcycle ? physics.motorcycleBody : physics.carBody;
+      body.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     }
     car.position.set(p.x, p.y, p.z);
     carYaw = p.yaw;
@@ -132,7 +133,7 @@ motorcycle.visible = false;
 scene.add(motorcycle);
 let useMotorcycle = false;
 const keys: Record<string, boolean> = {};
-window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true; if (e.key.toLowerCase() === "r") { carSpeed = 0; carYaw = 0; if (physics) { physics.carBody.setTranslation({ x: 0, y: 5, z: 0 }, true); physics.carBody.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
+window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   if (e.key.toLowerCase() === "r") { carSpeed = 0; carYaw = 0; if (physics) { const body = useMotorcycle ? physics.motorcycleBody : physics.carBody; body.setTranslation({ x: 0, y: 5, z: 0 }, true); body.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
   if (e.key.toLowerCase() === "p") { rainEnabled = !rainEnabled; rain.visible = rainEnabled; }
   if (e.key.toLowerCase() === "n") {
     if (landmarkList.length && navigator) {
@@ -210,7 +211,7 @@ function animate() {
   }
   if (physics) {
     physics.step(dt);
-    const body = physics.carBody;
+    const body = useMotorcycle ? physics.motorcycleBody : physics.carBody;
     if (inCar) {
       const maxSpeed = 40;
       if (keys["w"]) carSpeed = Math.min(maxSpeed, carSpeed + 20 * dt);
@@ -230,6 +231,7 @@ function animate() {
       motorcycle.position.copy(car.position);
       motorcycle.quaternion.copy(car.quaternion);
       motorcycle.visible = useMotorcycle;
+      if (useMotorcycle) motorcycle.rotation.z = ((keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0)) * 0.35;
       if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
       if (mp) mp.update(dt, car.position, carYaw);
       hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s (Rapier) | F exit";
