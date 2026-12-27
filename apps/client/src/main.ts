@@ -60,6 +60,8 @@ let roadsGroup: THREE.Group | null = null;
 const audio = new AudioEngine();
 let traffic: TrafficManager | null = null;
 let pedestrians: PedestrianManager | null = null;
+let roadsData: any = null;
+let eventTimer = 60;
 let streetLamps: THREE.InstancedMesh | null = null;
 let navigator: Navigator | null = null;
 let navLine: THREE.Line | null = null;
@@ -162,6 +164,7 @@ async function load() {
     }
   });
 
+  roadsData = roadsRes;
   const rg = buildRoads(roadsRes.roads, terrain);
   roadsGroup = rg;
   scene.add(rg);
@@ -460,6 +463,18 @@ function animate() {
   carMat.color.setRGB(1, 1 - (damage / 100) * 0.8, 1 - (damage / 100) * 0.8);
   if (traffic) traffic.update(dt);
   if (pedestrians) pedestrians.update(dt);
+  eventTimer -= dt;
+  if (eventTimer <= 0 && roadsData) {
+    eventTimer = 60 + Math.random() * 60;
+    const r = roadsData.roads[Math.floor(Math.random() * roadsData.roads.length)];
+    const pt = r.coords[Math.floor(Math.random() * r.coords.length)];
+    const x = pt[0], z = pt[1];
+    const y = terrain ? terrain.heightAt(x, z) : 0;
+    const barrier = new THREE.Mesh(new THREE.BoxGeometry(4, 1, 1), new THREE.MeshStandardMaterial({ color: 0xff8800 }));
+    barrier.position.set(x, y + 0.5, z);
+    scene.add(barrier);
+    setTimeout(() => scene.remove(barrier), 30000);
+  }
   for (const c of clouds) { c.position.x += 5 * dt; if (c.position.x > 1500) c.position.x = -1500; }
   for (let i = 0; i < trafficLights.length; i++) {
     const mat = (trafficLights[i].material as THREE.MeshStandardMaterial);
