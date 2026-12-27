@@ -11,6 +11,7 @@ import { buildVegetation } from "./vegetation/vegetation";
 import { buildStreetlights } from "./props/props";
 import { AudioEngine } from "./audio/audio";
 import { TrafficManager } from "./traffic/traffic";
+import { VRButton } from "three/examples/jsm/webxr/VRButton.js";
 import { PedestrianManager } from "./pedestrians/pedestrians";
 import { buildWater } from "./water/water";
 import { Navigator } from "./navigation/navigation";
@@ -24,7 +25,9 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 const isMobile = /Mobi|Android|iPhone|iPad/i.test(window.navigator.userAgent) || (window.innerWidth < 768 && "ontouchstart" in window);
 renderer.shadowMap.enabled = !isMobile;
+renderer.xr.enabled = true;
 app.appendChild(renderer.domElement);
+document.body.appendChild(VRButton.createButton(renderer));
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87aecd);
@@ -355,7 +358,7 @@ const rain = new THREE.Points(rainGeo, rainMat);
 rain.visible = false;
 scene.add(rain);
 function animate() {
-  requestAnimationFrame(animate);
+  // requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   if (!started) { renderer.render(scene, camera); return; }
   dayTime = (dayTime + dt / 120) % 1;
@@ -541,4 +544,4 @@ document.querySelectorAll("#touch button, #touch2 button").forEach((btn) => {
   });
 });
 
-animate();
+renderer.setAnimationLoop(animate);
