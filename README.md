@@ -9,30 +9,34 @@ npm install
 npm run dev -w apps/client
 ```
 
+Server (multiplayer):
+
+```bash
+npm run dev -w apps/server
+```
+
 Open http://localhost:3000.
 
 ## Data sources
 
 - Roads and building footprints: OpenStreetMap via Overpass API (data/osm/raw.json).
-- Elevation: AWS Terrain Tiles (Terrarium, zoom 13), derived from SRTM/Mapzen. See data/dem.
+- Elevation: AWS Terrain Tiles (Terrarium, zoom 13), derived from SRTM/Mapzen. See apps/client/public/data/dem.json.
 - Coordinate system: WGS84 source; processed to local meters using UTM zone 45N (EPSG:32645), origin 27.72 N, 85.285 E.
 
 ## Geospatial processing
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install numpy Pillow requests pyproj shapely
-.venv/bin/python tools/geospatial/fetch_osm.py
-.venv/bin/python tools/geospatial/fetch_dem.py
-.venv/bin/python tools/geospatial/process.py
+npm run fetch:osm
+npm run fetch:dem
+npm run fetch:water
+npm run process:data
 ```
 
 ## Approximations
 
 - Building heights estimated from OSM building:levels where present, otherwise 9 m.
 - Landmark geometry is placeholder primitives positioned at verified coordinates.
-- Vegetation, detailed landmark models, Rapier physics, multiplayer, and SQLite persistence are not yet implemented.
-- Druk Amitabha Monastery coordinate uses Wikipedia/OSM value 27.7257 N, 85.2612 E; Padma Colony coordinate is an approximation pending verification.
+- Preview environment cannot reach the local multiplayer server on port 3001.
 
 ## Landmark coordinates (verified)
 
