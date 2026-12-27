@@ -24,5 +24,5 @@ Ordered by value. Check off as completed.
 - [x] 11. Add mobile touch controls.
 - [x] 12. Add minimap landmark icons and zoom.
 - [x] 13. Add simple traffic AI.
-- [ ] 14. Add cloud and fog weather effects.
+- [x] 14. Add cloud and fog weather effects.
 EOF

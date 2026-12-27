@@ -54,6 +54,16 @@ let mp: MultiplayerClient | null = null;
 let buildingsGroup: THREE.Group | null = null;
 const audio = new AudioEngine();
 let traffic: TrafficManager | null = null;
+const clouds: THREE.Mesh[] = [];
+const cloudGeo = new THREE.PlaneGeometry(80, 40);
+const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
+for (let i = 0; i < 12; i++) {
+  const c = new THREE.Mesh(cloudGeo, cloudMat);
+  c.position.set((Math.random() - 0.5) * 2000, 120 + Math.random() * 60, (Math.random() - 0.5) * 2000);
+  c.rotation.x = Math.PI / 2;
+  scene.add(c);
+  clouds.push(c);
+}
 
 async function load() {
   hud.textContent = "Loading data...";
@@ -228,6 +238,7 @@ function animate() {
   }
   audio.update(inCar ? carSpeed : 0);
   if (traffic) traffic.update(dt);
+  for (const c of clouds) { c.position.x += 5 * dt; if (c.position.x > 1500) c.position.x = -1500; }
   renderer.render(scene, camera);
 }
 const menuEl = document.getElementById("menu");
