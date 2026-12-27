@@ -64,6 +64,10 @@ let navDestIndex = 0;
 let landmarkList: any[] = [];
 let navRoute: { x: number; z: number }[] = [];
 let navPrompt = "";
+let missionActive = false;
+let missionIndex = 0;
+let missionTimer = 60;
+let missionScore = 0;
 let damage = 0;
 
 function saveState() {
@@ -208,6 +212,12 @@ const keys: Record<string, boolean> = {};
 window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   if (e.key.toLowerCase() === "r") { carSpeed = 0; carYaw = 0; if (physics) { const body = useMotorcycle ? physics.motorcycleBody : physics.carBody; body.setTranslation({ x: 0, y: 5, z: 0 }, true); body.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
   if (e.key.toLowerCase() === "p") { rainEnabled = !rainEnabled; rain.visible = rainEnabled; }
   if (e.key.toLowerCase() === "h") { damage = 0; }
+  if (e.key.toLowerCase() === "o") {
+    missionActive = true;
+    missionIndex = 0;
+    missionTimer = 60;
+    missionScore = 0;
+  }
   if (e.key.toLowerCase() === "n") {
     if (landmarkList.length && navigator) {
       const lm = landmarkList[navDestIndex % landmarkList.length];
@@ -311,7 +321,7 @@ function animate() {
       if (useMotorcycle) motorcycle.rotation.z = ((keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0)) * 0.35;
       if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
       if (mp) mp.update(dt, car.position, carYaw);
-      hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + " | F exit, H repair";
+      hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + (missionActive ? " | Mission: " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score:" + missionScore : "") + " | F exit, H repair, O mission";
       camera.position.lerp(new THREE.Vector3(car.position.x + 18, car.position.y + 10, car.position.z + 18), 0.08);
       controls.target.lerp(car.position, 0.2);
     } else {
@@ -358,6 +368,15 @@ function animate() {
     else if (diff > 0) navPrompt = "right";
     else navPrompt = "left";
   } else navPrompt = "";
+  if (missionActive) {
+    missionTimer -= dt;
+    if (missionTimer <= 0) missionTimer = 60;
+    if (landmarkList.length) {
+      const lm = landmarkList[missionIndex % landmarkList.length];
+      const d = Math.hypot(lm.x - car.position.x, lm.z - car.position.z);
+      if (d < 12) { missionScore++; missionIndex++; missionTimer = 60; }
+    }
+  }
   audio.update(inCar ? carSpeed : 0);
   const carMat = car.material as THREE.MeshStandardMaterial;
   carMat.color.setRGB(1, 1 - (damage / 100) * 0.8, 1 - (damage / 100) * 0.8);
