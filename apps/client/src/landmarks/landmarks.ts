@@ -15,6 +15,12 @@ const MODEL_FILES: Record<string, string> = {
 
 export function buildLandmarks(list: LandmarkData[], terrain: Terrain, scene: THREE.Scene): void {
   const loader = new GLTFLoader();
+  const texLoader = new THREE.TextureLoader();
+  const stone = texLoader.load("/assets/textures/stone.jpg");
+  const brick = texLoader.load("/assets/textures/brick.jpg");
+  stone.wrapS = stone.wrapT = THREE.RepeatWrapping;
+  brick.wrapS = brick.wrapT = THREE.RepeatWrapping;
+  const texFor: Record<string, THREE.Texture> = { temple: stone, monastery: stone, colony: brick, park: stone };
   for (const lm of list) {
     const file = MODEL_FILES[lm.type];
     if (!file) continue;
@@ -28,6 +34,8 @@ export function buildLandmarks(list: LandmarkData[], terrain: Terrain, scene: TH
           if ((o as THREE.Mesh).isMesh) {
             (o as THREE.Mesh).castShadow = true;
             (o as THREE.Mesh).receiveShadow = true;
+            const t = texFor[lm.type];
+            if (t) (o as THREE.Mesh).material = new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 });
           }
         });
         scene.add(model);
