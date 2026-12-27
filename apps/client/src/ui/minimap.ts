@@ -10,6 +10,7 @@ export class Minimap {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   size: number;
   zoom: number = 1;
+  route: { x: number; z: number }[] = [];
 
   constructor(roads: { coords: [number, number][] }[], bounds: { minX: number; maxX: number; minZ: number; maxZ: number }, landmarks: MiniLandmark[] = [], size = 180) {
     this.roads = roads;
@@ -42,6 +43,8 @@ export class Minimap {
     // simpler: center on player handled in update; here just zoom around origin not player; adjust below
     return { mx, my };
   }
+
+  setRoute(route: { x: number; z: number }[]) { this.route = route; }
 
   update(playerX: number, playerZ: number, playerYaw: number) {
     const ctx = this.ctx;
@@ -78,6 +81,19 @@ export class Minimap {
       ctx.beginPath();
       ctx.arc(p.mx, p.my, 3, 0, Math.PI * 2);
       ctx.fill();
+    }
+    // route
+    if (this.route.length > 1) {
+      ctx.strokeStyle = "#00ff00";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      const r0 = toMap(this.route[0].x, this.route[0].z);
+      ctx.moveTo(r0.mx, r0.my);
+      for (let i = 1; i < this.route.length; i++) {
+        const rp = toMap(this.route[i].x, this.route[i].z);
+        ctx.lineTo(rp.mx, rp.my);
+      }
+      ctx.stroke();
     }
     // player
     const pp = toMap(playerX, playerZ);

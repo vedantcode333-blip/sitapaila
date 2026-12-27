@@ -62,6 +62,8 @@ let navigator: Navigator | null = null;
 let navLine: THREE.Line | null = null;
 let navDestIndex = 0;
 let landmarkList: any[] = [];
+let navRoute: { x: number; z: number }[] = [];
+let navPrompt = "";
 let damage = 0;
 
 function saveState() {
@@ -212,6 +214,8 @@ window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   
       navDestIndex++;
       const path = navigator.route(car.position.x, car.position.z, lm.x, lm.z);
       if (navLine) { scene.remove(navLine); navLine.geometry.dispose(); navLine = null; }
+      navRoute = path;
+      if (minimap) minimap.setRoute(path);
       if (path.length) {
         const pts = path.map((p: any) => new THREE.Vector3(p.x, (terrain ? terrain.heightAt(p.x, p.z) : 0) + 0.5, p.z));
         const geo = new THREE.BufferGeometry().setFromPoints(pts);
@@ -307,7 +311,7 @@ function animate() {
       if (useMotorcycle) motorcycle.rotation.z = ((keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0)) * 0.35;
       if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
       if (mp) mp.update(dt, car.position, carYaw);
-      hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s | Damage: " + damage.toFixed(0) + " | F exit, H repair";
+      hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + " | F exit, H repair";
       camera.position.lerp(new THREE.Vector3(car.position.x + 18, car.position.y + 10, car.position.z + 18), 0.08);
       controls.target.lerp(car.position, 0.2);
     } else {
@@ -321,7 +325,7 @@ function animate() {
       // keep on terrain
       const terrainH = terrain ? terrain.heightAt(player.position.x, player.position.z) : player.position.y;
       player.position.y = terrainH + 1;
-      hud.textContent = "On foot | Damage: " + damage.toFixed(0) + " | F enter (near car)";
+      hud.textContent = "On foot | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + " | F enter (near car)";
       camera.position.lerp(new THREE.Vector3(player.position.x + 8, player.position.y + 6, player.position.z + 8), 0.1);
       controls.target.lerp(player.position, 0.2);
     }
@@ -339,6 +343,21 @@ function animate() {
       child.visible = camera.position.distanceTo(center) < 1200;
     }
   }
+  if (navRoute.length > 1) {
+    let best = 0, bd = Infinity;
+    for (let i = 0; i < navRoute.length; i++) {
+      const d = Math.hypot(navRoute[i].x - car.position.x, navRoute[i].z - car.position.z);
+      if (d < bd) { bd = d; best = i; }
+    }
+    const idx = Math.min(best + 1, navRoute.length - 1);
+    const p0 = navRoute[Math.max(0, idx - 1)];
+    const p1 = navRoute[idx];
+    const segAng = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+    const diff = ((segAng - carYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    if (Math.abs(diff) < 0.3) navPrompt = "straight";
+    else if (diff > 0) navPrompt = "right";
+    else navPrompt = "left";
+  } else navPrompt = "";
   audio.update(inCar ? carSpeed : 0);
   const carMat = car.material as THREE.MeshStandardMaterial;
   carMat.color.setRGB(1, 1 - (damage / 100) * 0.8, 1 - (damage / 100) * 0.8);
