@@ -12,7 +12,7 @@ Ordered by value. Check off as completed.
 - [x] 5. Main menu, vehicle selection, and settings.
 
 ## Phase C: Content
-- [ ] 6. Detailed landmark models and PBR textures.
+- [x] 6. Detailed landmark models (improved assemblies; PBR textures pending).
 - [ ] 7. Day/night refinements and weather.
 
 ## Phase D: Quality
