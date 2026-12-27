@@ -69,6 +69,7 @@ let missionIndex = 0;
 let missionTimer = 60;
 let missionScore = 0;
 let damage = 0;
+let firstPerson = false;
 
 function saveState() {
   try {
@@ -212,6 +213,7 @@ const keys: Record<string, boolean> = {};
 window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   if (e.key.toLowerCase() === "r") { carSpeed = 0; carYaw = 0; if (physics) { const body = useMotorcycle ? physics.motorcycleBody : physics.carBody; body.setTranslation({ x: 0, y: 5, z: 0 }, true); body.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
   if (e.key.toLowerCase() === "p") { rainEnabled = !rainEnabled; rain.visible = rainEnabled; }
   if (e.key.toLowerCase() === "h") { damage = 0; }
+  if (e.key.toLowerCase() === "v") { firstPerson = !firstPerson; }
   if (e.key.toLowerCase() === "o") {
     missionActive = true;
     missionIndex = 0;
@@ -322,8 +324,15 @@ function animate() {
       if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
       if (mp) mp.update(dt, car.position, carYaw);
       hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + (missionActive ? " | Mission: " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score:" + missionScore : "") + " | F exit, H repair, O mission";
-      camera.position.lerp(new THREE.Vector3(car.position.x + 18, car.position.y + 10, car.position.z + 18), 0.08);
-      controls.target.lerp(car.position, 0.2);
+      if (firstPerson) {
+        const forward = new THREE.Vector3(-Math.sin(carYaw), 0, -Math.cos(carYaw));
+        camera.position.copy(car.position).add(new THREE.Vector3(0, 1.2, 0));
+        camera.lookAt(car.position.clone().add(forward.multiplyScalar(20)).add(new THREE.Vector3(0, 1.2, 0)));
+        controls.target.copy(car.position);
+      } else {
+        camera.position.lerp(new THREE.Vector3(car.position.x + 18, car.position.y + 10, car.position.z + 18), 0.08);
+        controls.target.lerp(car.position, 0.2);
+      }
     } else {
       // on foot
       const speed = 6;
