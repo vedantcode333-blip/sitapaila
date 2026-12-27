@@ -36,5 +36,5 @@ Ordered by value. Check off as completed.
 - [x] 21. Vehicle damage and repair.
 - [x] 22. Day/night lighting with shadows and headlights.
 - [x] 23. Sound effects for collisions and environment.
-- [ ] 24. Mobile performance tuning and touch UI polish.
+- [x] 24. Mobile performance tuning and touch UI polish.
 EOF

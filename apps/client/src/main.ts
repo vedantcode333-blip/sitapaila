@@ -21,7 +21,8 @@ const hud = document.getElementById("hud")!;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
+const isMobile = /Mobi|Android|iPhone|iPad/i.test(window.navigator.userAgent) || (window.innerWidth < 768 && "ontouchstart" in window);
+renderer.shadowMap.enabled = !isMobile;
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -37,7 +38,7 @@ controls.target.set(0, 0, 0);
 
 const sun = new THREE.DirectionalLight(0xfff4e0, 1.2);
 sun.position.set(200, 400, 100);
-sun.castShadow = true;
+sun.castShadow = !isMobile;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.near = 10;
 sun.shadow.camera.far = 3000;
