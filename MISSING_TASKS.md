@@ -2,7 +2,7 @@
 
 - [x] 45. Add automated coordinate tests.
 - [x] 46. Improve landmark models.
-- [ ] 47. Make multiplayer testable in preview.
+- [x] 47. Make multiplayer testable in preview.
 - [ ] 48. Native mobile app wrapper.
 - [ ] 49. Verify VR support.
 - [ ] 50. Leaderboard authentication and validation.
