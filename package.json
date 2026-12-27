@@ -3,14 +3,28 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "dev": "npm run dev -w apps/client",
     "build": "npm run build -w apps/client",
     "typecheck": "tsc -b",
-    "process:data": "python3 tools/geospatial/process.py"
+    "fetch:osm": "tsx tools/geospatial/fetch_osm.ts",
+    "fetch:dem": "tsx tools/geospatial/fetch_dem.ts",
+    "fetch:water": "tsx tools/geospatial/fetch_water.ts",
+    "process:data": "tsx tools/geospatial/process.ts"
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "pngjs": "^7.0.0",
+    "proj4": "^2.23.1"
+  },
+  "devDependencies": {
+    "@types/pngjs": "^6.0.5",
+    "@types/proj4": "^2.5.6"
   }
 }
