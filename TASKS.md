@@ -53,7 +53,7 @@ Ordered by value. Check off as completed.
 ## Phase H: Follow-up ideas (ranked)
 - [x] 35. Server browser and matchmaking.
 - [x] 36. Leaderboard for mission scores.
-- [ ] 37. Fuel and refuel stations.
+- [x] 37. Fuel and refuel stations.
 - [ ] 38. Vehicle upgrades and tuning.
 - [ ] 39. Pedestrian and cyclist traffic.
 - [ ] 40. Dynamic events (accidents, closures).

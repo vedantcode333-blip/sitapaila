@@ -69,6 +69,7 @@ let missionActive = false;
 let missionIndex = 0;
 let missionTimer = 60;
 let missionScore = 0;
+let fuel = 100;
 let damage = 0;
 let firstPerson = false;
 let photoMode = false;
@@ -347,7 +348,14 @@ function animate() {
     if (inCar) {
       const maxSpeed = 40;
       const grip = rainEnabled ? 0.6 : 1;
-      if (keys["w"]) carSpeed = Math.min(maxSpeed * grip, carSpeed + 20 * grip * dt);
+      fuel = Math.max(0, fuel - Math.abs(carSpeed) * 0.01 * dt * 60);
+    if (fuel <= 0) { carSpeed = 0; }
+    if (landmarkList.length) {
+      const st = landmarkList[0];
+      const dd = Math.hypot(st.x - car.position.x, st.z - car.position.z);
+      if (dd < 15) fuel = 100;
+    }
+    if (keys["w"] && fuel > 0) carSpeed = Math.min(maxSpeed * grip, carSpeed + 20 * grip * dt);
       else if (keys["s"]) carSpeed = Math.max(-maxSpeed / 2 * grip, carSpeed - 30 * grip * dt);
       else carSpeed *= 0.95;
       const steer = (keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0);
@@ -367,7 +375,7 @@ function animate() {
       if (useMotorcycle) motorcycle.rotation.z = ((keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0)) * 0.35;
       if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
       if (mp) mp.update(dt, car.position, carYaw);
-      hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + (missionActive ? " | Mission: " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score:" + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | F exit, H repair, O mission, B browser, T leaderboard";
+      hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s | Fuel: " + fuel.toFixed(0) + "% | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + (missionActive ? " | Mission: " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score:" + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | F exit, H repair, O mission, B browser, T leaderboard";
       if (firstPerson) {
         const forward = new THREE.Vector3(-Math.sin(carYaw), 0, -Math.cos(carYaw));
         camera.position.copy(car.position).add(new THREE.Vector3(0, 1.2, 0));
@@ -388,7 +396,7 @@ function animate() {
       // keep on terrain
       const terrainH = terrain ? terrain.heightAt(player.position.x, player.position.z) : player.position.y;
       player.position.y = terrainH + 1;
-      hud.textContent = "On foot | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | F enter (near car)";
+      hud.textContent = "On foot | Fuel: " + fuel.toFixed(0) + "% | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | F enter (near car)";
       camera.position.lerp(new THREE.Vector3(player.position.x + 8, player.position.y + 6, player.position.z + 8), 0.1);
       controls.target.lerp(player.position, 0.2);
     }
