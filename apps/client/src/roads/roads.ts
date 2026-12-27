@@ -58,7 +58,22 @@ export function buildRoads(roads: RoadData[], terrain: Terrain): THREE.Group {
     // store center on chunk mesh later
   }
 
-  const mat = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.95, metalness: 0.0 });
+  const canvas = document.createElement("canvas");
+  canvas.width = 256; canvas.height = 256;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#1f1f1f";
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 8000; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const g = 20 + Math.random() * 40;
+    ctx.fillStyle = `rgb(${g},${g},${g})`;
+    ctx.fillRect(x, y, 1, 1);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6, 6);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x1f1f1f, roughness: 0.85, metalness: 0.05, map: tex });
   const group = new THREE.Group();
   for (const [key, c] of chunks) {
     const [cx, cz] = key.split(",").map(Number);

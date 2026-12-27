@@ -221,29 +221,18 @@ async function load() {
     const bcenter = bbox.getCenter(new THREE.Vector3());
     bikeModel.position.sub(bcenter);
     motorcycle.add(bikeModel);
-    // add a simple human rider
-    const rider = new THREE.Group();
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xffcc99 });
-    const clothMat = new THREE.MeshStandardMaterial({ color: 0x2244aa });
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), skinMat);
-    head.position.set(0, 0.95, -0.15);
-    rider.add(head);
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.5, 0.2), clothMat);
-    torso.position.set(0, 0.55, -0.15);
-    rider.add(torso);
-    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.1), clothMat);
-    armL.position.set(-0.25, 0.55, 0.0);
-    rider.add(armL);
-    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.1), clothMat);
-    armR.position.set(0.25, 0.55, 0.0);
-    rider.add(armR);
-    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 0.12), clothMat);
-    legL.position.set(-0.12, 0.2, 0.1);
-    rider.add(legL);
-    const legR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 0.12), clothMat);
-    legR.position.set(0.12, 0.2, 0.1);
-    rider.add(legR);
-    motorcycle.add(rider);
+    // add a CC0 human rider
+    try {
+      const humanGltf: any = await new Promise((res, rej) => gltfLoader.load("/assets/vehicles/human.glb", res, undefined, rej));
+      const humanModel = humanGltf.scene;
+      humanModel.scale.setScalar(0.9);
+      const hbox = new THREE.Box3().setFromObject(humanModel);
+      const hcenter = hbox.getCenter(new THREE.Vector3());
+      humanModel.position.sub(hcenter);
+      humanModel.position.y += 0.6;
+      humanModel.position.z -= 0.1;
+      motorcycle.add(humanModel);
+    } catch (e) { console.error("human model load failed", e); }
   } catch (e) { console.error("bike model load failed", e); }
   loadState();
   if (mp) mp.loadState((s: any) => { if (s) applyState(s); });
@@ -483,7 +472,7 @@ function animate() {
       motorcycle.position.copy(car.position);
       motorcycle.quaternion.copy(car.quaternion);
       motorcycle.visible = useMotorcycle;
-      if (useMotorcycle) motorcycle.rotation.z = ((keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0)) * 0.35;
+
       if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
       if (mp) mp.update(dt, car.position, carYaw);
       hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s | Fuel: " + fuel.toFixed(0) + "% | Damage: " + damage.toFixed(0) + " | MaxSpeed: " + maxSpeedBase + (navPrompt ? " | Nav: " + navPrompt : "") + (missionActive ? " | Mission: " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score:" + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | F exit, H repair, O mission, B browser, T leaderboard, +/- speed";
