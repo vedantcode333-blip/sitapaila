@@ -55,7 +55,7 @@ Ordered by value. Check off as completed.
 - [x] 36. Leaderboard for mission scores.
 - [x] 37. Fuel and refuel stations.
 - [x] 38. Vehicle upgrades and tuning.
-- [ ] 39. Pedestrian and cyclist traffic.
+- [x] 39. Pedestrian and cyclist traffic.
 - [ ] 40. Dynamic events (accidents, closures).
 - [ ] 41. Track editor for custom routes.
 - [ ] 42. VR support.

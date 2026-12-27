@@ -11,6 +11,7 @@ import { buildVegetation } from "./vegetation/vegetation";
 import { buildStreetlights } from "./props/props";
 import { AudioEngine } from "./audio/audio";
 import { TrafficManager } from "./traffic/traffic";
+import { PedestrianManager } from "./pedestrians/pedestrians";
 import { buildWater } from "./water/water";
 import { Navigator } from "./navigation/navigation";
 import { MultiplayerClient } from "./multiplayer/client";
@@ -58,6 +59,7 @@ let buildingsGroup: THREE.Group | null = null;
 let roadsGroup: THREE.Group | null = null;
 const audio = new AudioEngine();
 let traffic: TrafficManager | null = null;
+let pedestrians: PedestrianManager | null = null;
 let streetLamps: THREE.InstancedMesh | null = null;
 let navigator: Navigator | null = null;
 let navLine: THREE.Line | null = null;
@@ -181,6 +183,7 @@ async function load() {
   navigator = new Navigator();
   navigator.build(roadsRes.roads);
   traffic = new TrafficManager(scene, terrain, roadsRes.roads, navigator);
+  pedestrians = new PedestrianManager(scene, terrain, roadsRes.roads);
   minimap = new Minimap(roadsRes.roads, { minX: demMeta.minX, maxX: demMeta.maxX, minZ: demMeta.minZ, maxZ: demMeta.maxZ }, lmRes.landmarks.map((l: any) => ({ name: l.name, x: l.x, z: l.z })));
   buildLandmarks(lmRes.landmarks, terrain, scene);
 
@@ -456,6 +459,7 @@ function animate() {
   const carMat = car.material as THREE.MeshStandardMaterial;
   carMat.color.setRGB(1, 1 - (damage / 100) * 0.8, 1 - (damage / 100) * 0.8);
   if (traffic) traffic.update(dt);
+  if (pedestrians) pedestrians.update(dt);
   for (const c of clouds) { c.position.x += 5 * dt; if (c.position.x > 1500) c.position.x = -1500; }
   for (let i = 0; i < trafficLights.length; i++) {
     const mat = (trafficLights[i].material as THREE.MeshStandardMaterial);
