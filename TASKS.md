@@ -7,7 +7,7 @@ Ordered by value. Check off as completed.
 - [x] 2. Instanced rendering for repeated props.
 
 ## Phase B: Gameplay
-- [ ] 3. Motorcycle physics and vehicle switching.
+- [x] 3. Motorcycle physics and vehicle switching.
 - [ ] 4. Road surfaces with markings and lane detail.
 - [ ] 5. Main menu, vehicle selection, and settings.
 

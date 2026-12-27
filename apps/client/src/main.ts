@@ -103,11 +103,22 @@ let inCar = true;
 const player = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 1.2, 8, 16), new THREE.MeshStandardMaterial({ color: 0x2244aa }));
 player.visible = false;
 scene.add(player);
+const motorcycle = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 4), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+motorcycle.visible = false;
+scene.add(motorcycle);
+let useMotorcycle = false;
 const keys: Record<string, boolean> = {};
 window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true; if (e.key.toLowerCase() === "r") { carSpeed = 0; carYaw = 0; if (physics) { physics.carBody.setTranslation({ x: 0, y: 5, z: 0 }, true); physics.carBody.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
+  if (e.key.toLowerCase() === "m") {
+    useMotorcycle = !useMotorcycle;
+    car.visible = !useMotorcycle;
+    motorcycle.visible = useMotorcycle && inCar;
+  }
   if (e.key.toLowerCase() === "f") {
     if (inCar) {
       inCar = false;
+      motorcycle.visible = false;
+      car.visible = !useMotorcycle;
       player.position.copy(car.position);
       player.position.y = car.position.y + 1;
       player.visible = true;
@@ -115,6 +126,8 @@ window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true; if
     } else if (player.position.distanceTo(car.position) < 6) {
       inCar = true;
       player.visible = false;
+      car.visible = !useMotorcycle;
+      motorcycle.visible = useMotorcycle;
     }
   } });
 window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
@@ -155,6 +168,10 @@ function animate() {
       const r = body.rotation();
       car.position.set(t.x, t.y, t.z);
       car.quaternion.set(r.x, r.y, r.z, r.w);
+      car.visible = !useMotorcycle;
+      motorcycle.position.copy(car.position);
+      motorcycle.quaternion.copy(car.quaternion);
+      motorcycle.visible = useMotorcycle;
       if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
       if (mp) mp.update(dt, car.position, carYaw);
       hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s (Rapier) | F exit";
