@@ -58,6 +58,7 @@ let buildingsGroup: THREE.Group | null = null;
 let roadsGroup: THREE.Group | null = null;
 const audio = new AudioEngine();
 let traffic: TrafficManager | null = null;
+let streetLamps: THREE.InstancedMesh | null = null;
 let navigator: Navigator | null = null;
 let navLine: THREE.Line | null = null;
 let navDestIndex = 0;
@@ -158,7 +159,8 @@ async function load() {
   roadsGroup = rg;
   scene.add(rg);
   scene.add(buildRoadMarkings(roadsRes.roads, terrain));
-  buildStreetlights(roadsRes.roads, terrain, scene);
+  const sl = buildStreetlights(roadsRes.roads, terrain, scene);
+  streetLamps = sl.lamps;
   for (let i = 0; i < 10; i++) {
     const r = roadsRes.roads[Math.floor(Math.random() * roadsRes.roads.length)];
     const pt = r.coords[Math.floor(Math.random() * r.coords.length)];
@@ -312,6 +314,11 @@ function animate() {
   scene.fog = new THREE.Fog(sky, 200, 2500);
   const night = sun.intensity < 0.3;
   for (const hl of headlights) hl.intensity = night ? 2 : 0;
+  if (streetLamps) {
+    const mat = streetLamps.material as THREE.MeshStandardMaterial;
+    mat.emissive.set(night ? 0xffee88 : 0x000000);
+    mat.emissiveIntensity = night ? 1 : 0;
+  }
   if (rainEnabled) {
     for (let i = 0; i < rainCount; i++) {
       rainPos[i * 3 + 1] -= 60 * dt;
