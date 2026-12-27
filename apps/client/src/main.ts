@@ -63,6 +63,37 @@ let navLine: THREE.Line | null = null;
 let navDestIndex = 0;
 let landmarkList: any[] = [];
 let damage = 0;
+
+function saveState() {
+  try {
+    localStorage.setItem("sitapaila_state", JSON.stringify({
+      x: car.position.x, y: car.position.y, z: car.position.z,
+      yaw: carYaw, damage, dayTime, useMotorcycle, inCar,
+    }));
+  } catch {}
+}
+function loadState() {
+  try {
+    const raw = localStorage.getItem("sitapaila_state");
+    if (!raw) return;
+    const s = JSON.parse(raw);
+    if (physics) {
+      const body = useMotorcycle ? physics.motorcycleBody : physics.carBody;
+      body.setTranslation({ x: s.x, y: s.y, z: s.z }, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    }
+    car.position.set(s.x, s.y, s.z);
+    carYaw = s.yaw ?? 0;
+    carSpeed = 0;
+    damage = s.damage ?? 0;
+    dayTime = s.dayTime ?? dayTime;
+    useMotorcycle = !!s.useMotorcycle;
+    inCar = s.inCar ?? true;
+    car.visible = !useMotorcycle;
+    motorcycle.visible = useMotorcycle && inCar;
+    player.visible = !inCar;
+  } catch {}
+}
 const clouds: THREE.Mesh[] = [];
 const trafficLights: THREE.Mesh[] = [];
 const cloudGeo = new THREE.PlaneGeometry(80, 40);
@@ -100,6 +131,7 @@ async function load() {
   });
   // place car at physics body start
   car.position.copy(physics.carBody.translation() as any);
+  loadState();
   physics.onCollision((h1, h2) => {
     const handles = [physics!.carBody.collider(0).handle, physics!.motorcycleBody.collider(0).handle];
     if (handles.includes(h1) || handles.includes(h2)) {
@@ -142,6 +174,7 @@ async function load() {
   hud.textContent = "Sitapaila loaded. Roads:" + roadsRes.roads.length + " Buildings:" + bldRes.buildings.length + " | WASD drive, R reset";
 }
 
+window.addEventListener("beforeunload", saveState);
 load().catch((e) => { console.error(e); hud.textContent = "Load error: " + e; });
 
 // car

@@ -37,4 +37,16 @@ Ordered by value. Check off as completed.
 - [x] 22. Day/night lighting with shadows and headlights.
 - [x] 23. Sound effects for collisions and environment.
 - [x] 24. Mobile performance tuning and touch UI polish.
+
+## Phase G: Follow-up ideas (ranked)
+- [x] 25. Save and restore full game state.
+- [ ] 26. Minimap route overlay and turn-by-turn prompts.
+- [ ] 27. Parking and mission objectives.
+- [ ] 28. Vehicle interiors and first-person camera.
+- [ ] 29. Photo mode with free camera.
+- [ ] 30. Weather hazards affecting physics.
+- [ ] 31. Replay system for drives.
+- [ ] 32. Server-side anti-cheat and player profiles.
+- [ ] 33. Night lighting details (street lamps, windows).
+- [ ] 34. Accessibility options.
 EOF
