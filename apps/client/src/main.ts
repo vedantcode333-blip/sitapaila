@@ -11,6 +11,8 @@ import { buildVegetation } from "./vegetation/vegetation";
 import { buildStreetlights } from "./props/props";
 import { AudioEngine } from "./audio/audio";
 import { TrafficManager } from "./traffic/traffic";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { t, setLang, lang } from "./i18n/i18n";
 import { VRButton } from "three/examples/jsm/webxr/VRButton.js";
 import { PedestrianManager } from "./pedestrians/pedestrians";
@@ -199,6 +201,21 @@ async function load() {
   });
   // place car at physics body start
   car.position.copy(physics.carBody.translation() as any);
+  const gltfLoader = new GLTFLoader();
+  gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+  try {
+    const carGltf: any = await new Promise((res, rej) => gltfLoader.load("/assets/vehicles/car.glb", res, undefined, rej));
+    const carModel = carGltf.scene;
+    carModel.scale.setScalar(1);
+    car.add(carModel);
+    } catch (e) { console.error("car model load failed", e); }
+
+  try {
+    const bikeGltf: any = await new Promise((res, rej) => gltfLoader.load("/assets/vehicles/bike.glb", res, undefined, rej));
+    const bikeModel = bikeGltf.scene;
+    bikeModel.scale.setScalar(1);
+    motorcycle.add(bikeModel);
+  } catch (e) { console.error("bike model load failed", e); }
   loadState();
   if (mp) mp.loadState((s: any) => { if (s) applyState(s); });
   physics.onCollision((h1, h2) => {
@@ -244,7 +261,7 @@ async function load() {
   buildVegetation(vegRes.vegetation, terrain, scene);
 
   fetch("mods/mod.json").then((r) => r.json()).then((mod) => {
-    if (mod.carColor) (car.material as THREE.MeshStandardMaterial).color.set(mod.carColor);
+    if (mod.carColor) car.traverse((o: any) => { if (o.isMesh && o.material) o.material.color?.set(mod.carColor); });
     if (mod.maxSpeedBase) maxSpeedBase = mod.maxSpeedBase;
   }).catch(() => {});
   hud.textContent = "Sitapaila loaded. Roads:" + roadsRes.roads.length + " Buildings:" + bldRes.buildings.length + " | WASD drive, R reset";
@@ -254,7 +271,7 @@ window.addEventListener("beforeunload", saveState);
 load().catch((e) => { console.error(e); hud.textContent = "Load error: " + e; });
 
 // car
-const car = new THREE.Mesh(new THREE.BoxGeometry(4, 1.5, 2), new THREE.MeshStandardMaterial({ color: 0xcc3333 }));
+const car = new THREE.Group();
 scene.add(car);
 const headlights: THREE.SpotLight[] = [];
 for (const side of [-1, 1]) {
@@ -274,7 +291,7 @@ let inCar = true;
 const player = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 1.2, 8, 16), new THREE.MeshStandardMaterial({ color: 0x2244aa }));
 player.visible = false;
 scene.add(player);
-const motorcycle = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 4), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+const motorcycle = new THREE.Group();
 motorcycle.visible = false;
 scene.add(motorcycle);
 let useMotorcycle = false;
@@ -515,8 +532,7 @@ function animate() {
     if (replayIndex >= replayData.length) { replayPlaying = false; ghost.visible = false; }
   }
   audio.update(inCar ? carSpeed : 0);
-  const carMat = car.material as THREE.MeshStandardMaterial;
-  carMat.color.setRGB(1, 1 - (damage / 100) * 0.8, 1 - (damage / 100) * 0.8);
+  car.traverse((o: any) => { if (o.isMesh && o.material && o.material.color) o.material.color.setRGB(1, 1 - (damage / 100) * 0.8, 1 - (damage / 100) * 0.8); });
   if (traffic) traffic.update(dt);
   if (pedestrians) pedestrians.update(dt);
   eventTimer -= dt;

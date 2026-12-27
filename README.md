@@ -43,4 +43,4 @@ npm run process:data
 - Swayambhunath (Monkey Temple): 27.7149, 85.2904
 - Swayambhu Buddha Park: 27.7161, 85.2839
 - Druk Amitabha Monastery (White Gumba): 27.7257, 85.2612
-- Padma Colony: 27.71696, 85.26544 (Google Maps: Santosh Gupta Padma Colony Sitapaila)
+- Padma Colony: 27.71696, 85.26544 (Google Maps: Padma Colony Sitapaila)
