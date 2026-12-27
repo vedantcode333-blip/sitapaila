@@ -310,8 +310,9 @@ function animate() {
     const body = useMotorcycle ? physics.motorcycleBody : physics.carBody;
     if (inCar) {
       const maxSpeed = 40;
-      if (keys["w"]) carSpeed = Math.min(maxSpeed, carSpeed + 20 * dt);
-      else if (keys["s"]) carSpeed = Math.max(-maxSpeed / 2, carSpeed - 30 * dt);
+      const grip = rainEnabled ? 0.6 : 1;
+      if (keys["w"]) carSpeed = Math.min(maxSpeed * grip, carSpeed + 20 * grip * dt);
+      else if (keys["s"]) carSpeed = Math.max(-maxSpeed / 2 * grip, carSpeed - 30 * grip * dt);
       else carSpeed *= 0.95;
       const steer = (keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0);
       carYaw += steer * 2.5 * dt * (Math.abs(carSpeed) / maxSpeed + 0.3);
