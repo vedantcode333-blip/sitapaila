@@ -18,4 +18,11 @@ Ordered by value. Check off as completed.
 ## Phase D: Quality
 - [x] 8. Automated tests for geospatial transforms and gameplay.
 - [x] 9. Multiplayer server validation and rooms.
+
+## Phase E: Polish
+- [x] 10. Add engine sound and ambient audio.
+- [ ] 11. Add mobile touch controls.
+- [ ] 12. Add minimap landmark icons and zoom.
+- [ ] 13. Add simple traffic AI.
+- [ ] 14. Add cloud and fog weather effects.
 EOF

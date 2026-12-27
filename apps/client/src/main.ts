@@ -9,6 +9,7 @@ import { createPhysics, PhysicsWorld } from "./physics/physics";
 import { Minimap } from "./ui/minimap";
 import { buildVegetation } from "./vegetation/vegetation";
 import { buildStreetlights } from "./props/props";
+import { AudioEngine } from "./audio/audio";
 import { MultiplayerClient } from "./multiplayer/client";
 
 const app = document.getElementById("app")!;
@@ -50,6 +51,7 @@ let physics: PhysicsWorld | null = null;
 let minimap: Minimap | null = null;
 let mp: MultiplayerClient | null = null;
 let buildingsGroup: THREE.Group | null = null;
+const audio = new AudioEngine();
 
 async function load() {
   hud.textContent = "Loading data...";
@@ -222,13 +224,14 @@ function animate() {
       child.visible = camera.position.distanceTo(center) < 1000;
     }
   }
+  audio.update(inCar ? carSpeed : 0);
   renderer.render(scene, camera);
 }
 const menuEl = document.getElementById("menu");
 const playBtn = document.getElementById("playBtn");
 const carBtn = document.getElementById("carBtn");
 const motoBtn = document.getElementById("motoBtn");
-if (playBtn) playBtn.addEventListener("click", () => { started = true; if (menuEl) menuEl.style.display = "none"; });
+if (playBtn) playBtn.addEventListener("click", () => { started = true; if (menuEl) menuEl.style.display = "none"; audio.start(); });
 if (carBtn) carBtn.addEventListener("click", () => { useMotorcycle = false; car.visible = true; motorcycle.visible = inCar; });
 if (motoBtn) motoBtn.addEventListener("click", () => { useMotorcycle = true; car.visible = false; motorcycle.visible = inCar; });
 
