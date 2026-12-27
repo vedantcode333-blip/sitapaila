@@ -17,7 +17,7 @@
 - [x] Add vegetation (instanced trees/shrubs from OSM forest/meadow)
 - [ ] Road surfaces with markings
 - [x] Model major landmarks (primitive glTF)
-- [ ] Lighting/day-night
+- [x] Basic day/night cycle
 
 ## Phase 3: Vehicle gameplay
 - [x] Integrate Rapier.js

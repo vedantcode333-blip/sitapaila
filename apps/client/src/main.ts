@@ -114,9 +114,17 @@ window.addEventListener("resize", () => {
 });
 
 const clock = new THREE.Clock();
+let dayTime = 0.25; // 0..1
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
+  dayTime = (dayTime + dt / 120) % 1;
+  const sunAngle = dayTime * Math.PI * 2;
+  sun.position.set(Math.cos(sunAngle) * 500, Math.sin(sunAngle) * 400 + 100, Math.sin(sunAngle) * 200);
+  sun.intensity = 0.15 + 0.9 * Math.max(0, Math.sin(sunAngle));
+  const sky = new THREE.Color().lerpColors(new THREE.Color(0x05051a), new THREE.Color(0x87aecd), Math.max(0, Math.sin(sunAngle)));
+  scene.background = sky;
+  scene.fog = new THREE.Fog(sky, 200, 2500);
   if (physics) {
     physics.step(dt);
     const body = physics.carBody;
