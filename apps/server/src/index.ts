@@ -50,7 +50,11 @@ io.on("connection", (socket) => {
     socket.to(room).emit("player:join", state);
   });
 
+  const lastUpdate = { t: 0 };
   socket.on("player:update", (data: any) => {
+    const now = Date.now();
+    if (now - lastUpdate.t < 50) return;
+    lastUpdate.t = now;
     const p = players.get(socket.id);
     if (!p) return;
     if (!data || typeof data.x !== "number") return;
