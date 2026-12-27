@@ -14,7 +14,8 @@
     "fetch:osm": "tsx tools/geospatial/fetch_osm.ts",
     "fetch:dem": "tsx tools/geospatial/fetch_dem.ts",
     "fetch:water": "tsx tools/geospatial/fetch_water.ts",
-    "process:data": "tsx tools/geospatial/process.ts"
+    "process:data": "tsx tools/geospatial/process.ts",
+    "test": "node --test tests/test_coords.mjs"
   },
   "engines": {
     "node": ">=20"
