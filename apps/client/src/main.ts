@@ -7,6 +7,7 @@ import { buildLandmarks } from "./landmarks/landmarks";
 import { createPhysics, PhysicsWorld } from "./physics/physics";
 import { Minimap } from "./ui/minimap";
 import { buildVegetation } from "./vegetation/vegetation";
+import { buildStreetlights } from "./props/props";
 import { MultiplayerClient } from "./multiplayer/client";
 
 const app = document.getElementById("app")!;
@@ -76,6 +77,7 @@ async function load() {
 
   const roadsMesh = buildRoads(roadsRes.roads, terrain);
   scene.add(roadsMesh);
+  buildStreetlights(roadsRes.roads, terrain, scene);
   minimap = new Minimap(roadsRes.roads, { minX: demMeta.minX, maxX: demMeta.maxX, minZ: demMeta.minZ, maxZ: demMeta.maxZ });
 
   const bg = buildBuildings(bldRes.buildings, terrain);

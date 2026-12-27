@@ -4,7 +4,7 @@ Ordered by value. Check off as completed.
 
 ## Phase A: Performance
 - [x] 1. Chunk streaming and LOD for terrain, roads, and buildings.
-- [ ] 2. Instanced rendering for repeated props.
+- [x] 2. Instanced rendering for repeated props.
 
 ## Phase B: Gameplay
 - [ ] 3. Motorcycle physics and vehicle switching.
