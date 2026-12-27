@@ -102,7 +102,7 @@ async function load() {
   physics.onCollision((h1, h2) => {
     const handles = [physics!.carBody.collider(0).handle, physics!.motorcycleBody.collider(0).handle];
     if (handles.includes(h1) || handles.includes(h2)) {
-      if (Math.abs(carSpeed) > 8) damage = Math.min(100, damage + Math.abs(carSpeed) * 0.3);
+      if (Math.abs(carSpeed) > 8) { damage = Math.min(100, damage + Math.abs(carSpeed) * 0.3); audio.playCollision(); }
     }
   });
 
