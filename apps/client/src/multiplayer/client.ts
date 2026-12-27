@@ -5,42 +5,32 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 
 export interface RemotePlayer { id: string; mesh: THREE.Group; target: THREE.Vector3; yaw: number; }
 
-function addRider(group: THREE.Group) {
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xffcc99 });
-  const clothMat = new THREE.MeshStandardMaterial({ color: 0x2244aa });
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), skinMat);
-  head.position.set(0, 0.95, -0.15);
-  group.add(head);
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.5, 0.2), clothMat);
-  torso.position.set(0, 0.55, -0.15);
-  group.add(torso);
-  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.1), clothMat);
-  armL.position.set(-0.25, 0.55, 0.0);
-  group.add(armL);
-  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.1), clothMat);
-  armR.position.set(0.25, 0.55, 0.0);
-  group.add(armR);
-  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 0.12), clothMat);
-  legL.position.set(-0.12, 0.2, 0.1);
-  group.add(legL);
-  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 0.12), clothMat);
-  legR.position.set(0.12, 0.2, 0.1);
-  group.add(legR);
-}
-
-async function loadBikeModel(group: THREE.Group) {
+async function loadBikeWithRider(group: THREE.Group) {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   try {
-    const gltf: any = await new Promise((res, rej) => loader.load("/assets/vehicles/bike.glb", res, undefined, rej));
-    const model = gltf.scene;
-    model.scale.setScalar(1);
-    const box = new THREE.Box3().setFromObject(model);
-    const center = box.getCenter(new THREE.Vector3());
-    model.position.sub(center);
-    group.add(model);
+    const bikeGltf: any = await new Promise((res, rej) => loader.load("/assets/vehicles/bike.glb", res, undefined, rej));
+    const bikeModel = bikeGltf.scene;
+    bikeModel.scale.setScalar(1);
+    const bbox = new THREE.Box3().setFromObject(bikeModel);
+    const bcenter = bbox.getCenter(new THREE.Vector3());
+    bikeModel.position.sub(bcenter);
+    group.add(bikeModel);
   } catch (e) {
     console.error("remote bike model load failed", e);
+  }
+  try {
+    const humanGltf: any = await new Promise((res, rej) => loader.load("/assets/vehicles/human.glb", res, undefined, rej));
+    const humanModel = humanGltf.scene;
+    humanModel.scale.setScalar(0.9);
+    const hbox = new THREE.Box3().setFromObject(humanModel);
+    const hcenter = hbox.getCenter(new THREE.Vector3());
+    humanModel.position.sub(hcenter);
+    humanModel.position.y += 0.6;
+    humanModel.position.z -= 0.1;
+    group.add(humanModel);
+  } catch (e) {
+    console.error("remote human model load failed", e);
   }
 }
 
@@ -78,10 +68,9 @@ export class MultiplayerClient {
       if (this.remotes.has(p.id)) return;
       const group = new THREE.Group();
       group.position.set(p.x, p.y, p.z);
-      addRider(group);
       this.scene.add(group);
       this.remotes.set(p.id, { id: p.id, mesh: group, target: new THREE.Vector3(p.x, p.y, p.z), yaw: p.yaw });
-      loadBikeModel(group);
+      loadBikeWithRider(group);
     });
     this.socket.on("player:update", (p: { id: string; x: number; y: number; z: number; yaw: number }) => {
       const r = this.remotes.get(p.id);
