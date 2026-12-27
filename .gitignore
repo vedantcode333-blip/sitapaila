@@ -1,1 +1,9 @@
 node_modules
+.venv
+apps/client/dist
+apps/server/dist
+data/osm/raw.json
+data/dem/tiles
+data/dem/cropped.png
+*.log
+*.tsbuildinfo

@@ -1,0 +1,16 @@
+{
+  "name": "sitapaila-open-world",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "npm run dev -w apps/client",
+    "build": "npm run build -w apps/client",
+    "typecheck": "tsc -b",
+    "process:data": "python3 tools/geospatial/process.py"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

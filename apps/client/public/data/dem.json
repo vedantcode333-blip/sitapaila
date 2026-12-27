@@ -1,0 +1,14 @@
+{
+  "gridWidth": 512,
+  "gridHeight": 330,
+  "minX": -3482.5263912018854,
+  "maxX": 3481.2498216205277,
+  "minZ": -2263.5262338398024,
+  "maxZ": 2264.5603420711122,
+  "minElev": 1288.0,
+  "maxElev": 1921.0,
+  "originLat": 27.72,
+  "originLon": 85.285,
+  "source": "AWS Terrain Tiles (Terrarium), zoom 13, derived from SRTM/Mapzen",
+  "resolutionM": 13.601125415668776
+}

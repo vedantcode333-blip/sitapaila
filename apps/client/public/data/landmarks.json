@@ -1,0 +1,36 @@
+{
+  "landmarks": [
+    {
+      "name": "Swayambhunath (Monkey Temple)",
+      "lat": 27.7149,
+      "lon": 85.2904,
+      "type": "temple",
+      "x": 524.599025327072,
+      "z": -572.4775144932792
+    },
+    {
+      "name": "Swayambhu Buddha Park",
+      "lat": 27.7161,
+      "lon": 85.2839,
+      "type": "park",
+      "x": -114.4825026622857,
+      "z": -430.60500021558255
+    },
+    {
+      "name": "Druk Amitabha Monastery (White Gumba)",
+      "lat": 27.7257,
+      "lon": 85.2612,
+      "type": "monastery",
+      "x": -2337.7868619812652,
+      "z": 664.4691281761043
+    },
+    {
+      "name": "Padma Colony",
+      "lat": 27.71696,
+      "lon": 85.26544,
+      "type": "colony",
+      "x": -1933.3803777453722,
+      "z": -309.81685016164556
+    }
+  ]
+}

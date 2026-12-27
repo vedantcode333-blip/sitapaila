@@ -1,0 +1,47 @@
+import * as THREE from "three";
+import RAPIER from "@dimforge/rapier3d-compat";
+import { Terrain } from "../terrain/terrain";
+
+export interface PhysicsWorld {
+  rapier: typeof RAPIER;
+  world: RAPIER.World;
+  carBody: RAPIER.RigidBody;
+  step: (dt: number) => void;
+}
+
+export async function createPhysics(terrain: Terrain): Promise<PhysicsWorld> {
+  await RAPIER.init();
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+
+  const meta = terrain.meta;
+  try {
+    const nrows = meta.gridHeight;
+    const ncols = meta.gridWidth;
+    const heights = terrain.heights;
+    const scaleX = (meta.maxX - meta.minX) / (ncols - 1);
+    const scaleZ = (meta.maxZ - meta.minZ) / (nrows - 1);
+    const scale = new RAPIER.Vector3(scaleX, 1, scaleZ);
+    const shape = new RAPIER.Heightfield(nrows, ncols, heights, scale, RAPIER.HeightFieldFlags.FIX_INTERNAL_EDGES);
+    const terrainBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+    const terrainColliderDesc = new RAPIER.ColliderDesc(shape);
+    world.createCollider(terrainColliderDesc, terrainBody);
+    const cx = (meta.minX + meta.maxX) / 2;
+    const cz = (meta.minZ + meta.maxZ) / 2;
+    terrainBody.setTranslation({ x: cx, y: 0, z: cz }, true);
+    console.log("terrain collider created");
+  } catch (e) {
+    console.error("heightfield failed", e);
+  }
+
+  const carDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(0, terrain.heightAt(0, 0) + 2, 0);
+  const carBody = world.createRigidBody(carDesc);
+  carBody.lockRotations(true, true);
+  const carCollider = RAPIER.ColliderDesc.cuboid(2, 0.75, 1);
+  world.createCollider(carCollider, carBody);
+
+  const step = (dt: number) => {
+    world.step();
+  };
+
+  return { rapier: RAPIER, world, carBody, step };
+}

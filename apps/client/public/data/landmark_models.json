@@ -1,0 +1,28 @@
+{
+  "models": [
+    {
+      "name": "Swayambhunath (Monkey Temple)",
+      "file": "swayambhunath.glb",
+      "source": "Wikipedia/Rubin Museum: dome 8.5 m high, 20 m diameter; harmika 5 m; spire 12 m; total ~25 m",
+      "coordinates": "27.7149, 85.2904"
+    },
+    {
+      "name": "Swayambhu Buddha Park",
+      "file": "buddha_park.glb",
+      "source": "Tourist landmarks: central Shakyamuni 20 m (67 ft), flanking statues 19.5 m (64 ft)",
+      "coordinates": "27.7161, 85.2839"
+    },
+    {
+      "name": "Druk Amitabha Monastery (White Gumba)",
+      "file": "white_gumba.glb",
+      "source": "Wikipedia: white monastery on Ramkot hill; building dimensions approximated from photos",
+      "coordinates": "27.7257, 85.2612"
+    },
+    {
+      "name": "Padma Colony",
+      "file": "padma_colony.glb",
+      "source": "Google Maps: Santosh Gupta Padma Colony Sitapaila; house grid approximated from satellite imagery",
+      "coordinates": "27.71696, 85.26544"
+    }
+  ]
+}
