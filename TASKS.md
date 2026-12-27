@@ -54,7 +54,7 @@ Ordered by value. Check off as completed.
 - [x] 35. Server browser and matchmaking.
 - [x] 36. Leaderboard for mission scores.
 - [x] 37. Fuel and refuel stations.
-- [ ] 38. Vehicle upgrades and tuning.
+- [x] 38. Vehicle upgrades and tuning.
 - [ ] 39. Pedestrian and cyclist traffic.
 - [ ] 40. Dynamic events (accidents, closures).
 - [ ] 41. Track editor for custom routes.

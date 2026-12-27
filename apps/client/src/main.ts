@@ -70,6 +70,7 @@ let missionIndex = 0;
 let missionTimer = 60;
 let missionScore = 0;
 let fuel = 100;
+let maxSpeedBase = 40;
 let damage = 0;
 let firstPerson = false;
 let photoMode = false;
@@ -87,7 +88,7 @@ function saveState() {
   try {
     localStorage.setItem("sitapaila_state", JSON.stringify({
       x: car.position.x, y: car.position.y, z: car.position.z,
-      yaw: carYaw, damage, dayTime, useMotorcycle, inCar,
+      yaw: carYaw, damage, dayTime, useMotorcycle, inCar, maxSpeedBase,
     }));
   } catch {}
 }
@@ -105,6 +106,7 @@ function loadState() {
     carYaw = s.yaw ?? 0;
     carSpeed = 0;
     damage = s.damage ?? 0;
+    maxSpeedBase = s.maxSpeedBase ?? maxSpeedBase;
     dayTime = s.dayTime ?? dayTime;
     useMotorcycle = !!s.useMotorcycle;
     inCar = s.inCar ?? true;
@@ -226,6 +228,8 @@ const keys: Record<string, boolean> = {};
 window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   if (e.key.toLowerCase() === "r") { carSpeed = 0; carYaw = 0; if (physics) { const body = useMotorcycle ? physics.motorcycleBody : physics.carBody; body.setTranslation({ x: 0, y: 5, z: 0 }, true); body.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
   if (e.key.toLowerCase() === "p") { rainEnabled = !rainEnabled; rain.visible = rainEnabled; }
   if (e.key.toLowerCase() === "h") { damage = 0; }
+  if (e.key === "=" || e.key === "+") { maxSpeedBase = Math.min(80, maxSpeedBase + 5); }
+  if (e.key === "-" || e.key === "_") { maxSpeedBase = Math.max(20, maxSpeedBase - 5); }
   if (e.key.toLowerCase() === "v") { firstPerson = !firstPerson; }
   if (e.key.toLowerCase() === "j") {
     replayRecording = !replayRecording;
@@ -346,7 +350,7 @@ function animate() {
     physics.step(dt);
     const body = useMotorcycle ? physics.motorcycleBody : physics.carBody;
     if (inCar) {
-      const maxSpeed = 40;
+      const maxSpeed = maxSpeedBase;
       const grip = rainEnabled ? 0.6 : 1;
       fuel = Math.max(0, fuel - Math.abs(carSpeed) * 0.01 * dt * 60);
     if (fuel <= 0) { carSpeed = 0; }
@@ -375,7 +379,7 @@ function animate() {
       if (useMotorcycle) motorcycle.rotation.z = ((keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0)) * 0.35;
       if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
       if (mp) mp.update(dt, car.position, carYaw);
-      hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s | Fuel: " + fuel.toFixed(0) + "% | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + (missionActive ? " | Mission: " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score:" + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | F exit, H repair, O mission, B browser, T leaderboard";
+      hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s | Fuel: " + fuel.toFixed(0) + "% | Damage: " + damage.toFixed(0) + " | MaxSpeed: " + maxSpeedBase + (navPrompt ? " | Nav: " + navPrompt : "") + (missionActive ? " | Mission: " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score:" + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | F exit, H repair, O mission, B browser, T leaderboard, +/- speed";
       if (firstPerson) {
         const forward = new THREE.Vector3(-Math.sin(carYaw), 0, -Math.cos(carYaw));
         camera.position.copy(car.position).add(new THREE.Vector3(0, 1.2, 0));
