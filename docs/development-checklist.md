@@ -22,6 +22,8 @@
 ## Phase 3: Vehicle gameplay
 - [x] Integrate Rapier.js
 - [x] Basic car physics on terrain
+- [x] Enter/exit vehicle (F)
+- [ ] Motorcycle physics
 - [ ] Car physics
 - [ ] Motorcycle physics
 - [ ] Vehicle models

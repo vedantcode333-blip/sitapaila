@@ -87,8 +87,24 @@ const car = new THREE.Mesh(new THREE.BoxGeometry(4, 1.5, 2), new THREE.MeshStand
 scene.add(car);
 let carSpeed = 0;
 let carYaw = 0;
+let inCar = true;
+const player = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 1.2, 8, 16), new THREE.MeshStandardMaterial({ color: 0x2244aa }));
+player.visible = false;
+scene.add(player);
 const keys: Record<string, boolean> = {};
-window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true; if (e.key.toLowerCase() === "r") { carSpeed = 0; carYaw = 0; if (physics) { physics.carBody.setTranslation({ x: 0, y: 5, z: 0 }, true); physics.carBody.setLinvel({ x: 0, y: 0, z: 0 }, true); } } });
+window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true; if (e.key.toLowerCase() === "r") { carSpeed = 0; carYaw = 0; if (physics) { physics.carBody.setTranslation({ x: 0, y: 5, z: 0 }, true); physics.carBody.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
+  if (e.key.toLowerCase() === "f") {
+    if (inCar) {
+      inCar = false;
+      player.position.copy(car.position);
+      player.position.y = car.position.y + 1;
+      player.visible = true;
+      carSpeed = 0;
+    } else if (player.position.distanceTo(car.position) < 6) {
+      inCar = true;
+      player.visible = false;
+    }
+  } });
 window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
 
 window.addEventListener("resize", () => {
@@ -102,29 +118,43 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   if (physics) {
-    const body = physics.carBody;
-    const maxSpeed = 40;
-    if (keys["w"]) carSpeed = Math.min(maxSpeed, carSpeed + 20 * dt);
-    else if (keys["s"]) carSpeed = Math.max(-maxSpeed / 2, carSpeed - 30 * dt);
-    else carSpeed *= 0.95;
-    const steer = (keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0);
-    carYaw += steer * 2.5 * dt * (Math.abs(carSpeed) / maxSpeed + 0.3);
-    // set orientation
-    body.setRotation({ x: 0, y: Math.sin(carYaw / 2), z: 0, w: Math.cos(carYaw / 2) }, true);
-    // set velocity in forward direction (-Z local)
-    const fx = -Math.sin(carYaw);
-    const fz = -Math.cos(carYaw);
-    body.setLinvel({ x: fx * carSpeed, y: body.linvel().y, z: fz * carSpeed }, true);
     physics.step(dt);
-    const t = body.translation();
-    const r = body.rotation();
-    car.position.set(t.x, t.y, t.z);
-    car.quaternion.set(r.x, r.y, r.z, r.w);
-    if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
-    if (mp) mp.update(dt, car.position, carYaw);
-    hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s (Rapier)";
-    camera.position.lerp(new THREE.Vector3(car.position.x + 18, car.position.y + 10, car.position.z + 18), 0.08);
-    controls.target.lerp(car.position, 0.2);
+    const body = physics.carBody;
+    if (inCar) {
+      const maxSpeed = 40;
+      if (keys["w"]) carSpeed = Math.min(maxSpeed, carSpeed + 20 * dt);
+      else if (keys["s"]) carSpeed = Math.max(-maxSpeed / 2, carSpeed - 30 * dt);
+      else carSpeed *= 0.95;
+      const steer = (keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0);
+      carYaw += steer * 2.5 * dt * (Math.abs(carSpeed) / maxSpeed + 0.3);
+      body.setRotation({ x: 0, y: Math.sin(carYaw / 2), z: 0, w: Math.cos(carYaw / 2) }, true);
+      const fx = -Math.sin(carYaw);
+      const fz = -Math.cos(carYaw);
+      body.setLinvel({ x: fx * carSpeed, y: body.linvel().y, z: fz * carSpeed }, true);
+      const t = body.translation();
+      const r = body.rotation();
+      car.position.set(t.x, t.y, t.z);
+      car.quaternion.set(r.x, r.y, r.z, r.w);
+      if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
+      if (mp) mp.update(dt, car.position, carYaw);
+      hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s (Rapier) | F exit";
+      camera.position.lerp(new THREE.Vector3(car.position.x + 18, car.position.y + 10, car.position.z + 18), 0.08);
+      controls.target.lerp(car.position, 0.2);
+    } else {
+      // on foot
+      const speed = 6;
+      const fwd = (keys["w"] ? 1 : 0) - (keys["s"] ? 1 : 0);
+      const strafe = (keys["d"] ? 1 : 0) - (keys["a"] ? 1 : 0);
+      player.position.x += (strafe * Math.cos(carYaw) + fwd * -Math.sin(carYaw)) * speed * dt;
+      player.position.z += (strafe * -Math.sin(carYaw) + fwd * -Math.cos(carYaw)) * speed * dt;
+      // face movement roughly
+      // keep on terrain
+      const terrainH = terrain ? terrain.heightAt(player.position.x, player.position.z) : player.position.y;
+      player.position.y = terrainH + 1;
+      hud.textContent = "On foot | F enter (near car)";
+      camera.position.lerp(new THREE.Vector3(player.position.x + 8, player.position.y + 6, player.position.z + 8), 0.1);
+      controls.target.lerp(player.position, 0.2);
+    }
     controls.update();
   }
   renderer.render(scene, camera);
