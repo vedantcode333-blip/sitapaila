@@ -11,6 +11,7 @@ import { buildVegetation } from "./vegetation/vegetation";
 import { buildStreetlights } from "./props/props";
 import { AudioEngine } from "./audio/audio";
 import { TrafficManager } from "./traffic/traffic";
+import { Navigator } from "./navigation/navigation";
 import { MultiplayerClient } from "./multiplayer/client";
 
 const app = document.getElementById("app")!;
@@ -54,6 +55,10 @@ let mp: MultiplayerClient | null = null;
 let buildingsGroup: THREE.Group | null = null;
 const audio = new AudioEngine();
 let traffic: TrafficManager | null = null;
+let navigator: Navigator | null = null;
+let navLine: THREE.Line | null = null;
+let navDestIndex = 0;
+let landmarkList: any[] = [];
 const clouds: THREE.Mesh[] = [];
 const cloudGeo = new THREE.PlaneGeometry(80, 40);
 const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
@@ -95,6 +100,8 @@ async function load() {
   scene.add(buildRoadMarkings(roadsRes.roads, terrain));
   buildStreetlights(roadsRes.roads, terrain, scene);
   traffic = new TrafficManager(scene, terrain, roadsRes.roads);
+  navigator = new Navigator();
+  navigator.build(roadsRes.roads);
   minimap = new Minimap(roadsRes.roads, { minX: demMeta.minX, maxX: demMeta.maxX, minZ: demMeta.minZ, maxZ: demMeta.maxZ }, lmRes.landmarks.map((l: any) => ({ name: l.name, x: l.x, z: l.z })));
   buildLandmarks(lmRes.landmarks, terrain, scene);
 
@@ -102,6 +109,7 @@ async function load() {
   buildingsGroup = bg;
   scene.add(bg);
 
+  landmarkList = lmRes.landmarks;
   const vegRes = await fetch("data/vegetation.json").then((r) => r.json());
   buildVegetation(vegRes.vegetation, terrain, scene);
 
@@ -126,6 +134,20 @@ let useMotorcycle = false;
 const keys: Record<string, boolean> = {};
 window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true; if (e.key.toLowerCase() === "r") { carSpeed = 0; carYaw = 0; if (physics) { physics.carBody.setTranslation({ x: 0, y: 5, z: 0 }, true); physics.carBody.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
   if (e.key.toLowerCase() === "p") { rainEnabled = !rainEnabled; rain.visible = rainEnabled; }
+  if (e.key.toLowerCase() === "n") {
+    if (landmarkList.length && navigator) {
+      const lm = landmarkList[navDestIndex % landmarkList.length];
+      navDestIndex++;
+      const path = navigator.route(car.position.x, car.position.z, lm.x, lm.z);
+      if (navLine) { scene.remove(navLine); navLine.geometry.dispose(); navLine = null; }
+      if (path.length) {
+        const pts = path.map((p: any) => new THREE.Vector3(p.x, (terrain ? terrain.heightAt(p.x, p.z) : 0) + 0.5, p.z));
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        navLine = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x00ff00 }));
+        scene.add(navLine);
+      }
+    }
+  }
   if (e.key.toLowerCase() === "m") {
     useMotorcycle = !useMotorcycle;
     car.visible = !useMotorcycle;

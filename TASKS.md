@@ -25,4 +25,16 @@ Ordered by value. Check off as completed.
 - [x] 12. Add minimap landmark icons and zoom.
 - [x] 13. Add simple traffic AI.
 - [x] 14. Add cloud and fog weather effects.
+
+## Phase F: Next improvements (ranked)
+- [x] 15. Real road network routing and GPS navigation.
+- [ ] 16. Proper two-wheel motorcycle physics with leaning.
+- [ ] 17. Chunk streaming and LOD for large areas.
+- [ ] 18. Multiplayer rooms, server validation, and interpolation.
+- [ ] 19. Water bodies and rivers from OSM.
+- [ ] 20. Traffic lights and AI pathfinding.
+- [ ] 21. Vehicle damage and repair.
+- [ ] 22. Day/night lighting with shadows and headlights.
+- [ ] 23. Sound effects for collisions and environment.
+- [ ] 24. Mobile performance tuning and touch UI polish.
 EOF
