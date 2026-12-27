@@ -8,11 +8,22 @@ export class MultiplayerClient {
   remotes = new Map<string, RemotePlayer>();
   scene: THREE.Scene;
   sendTimer = 0;
+  clientId: string;
+  onSpawn?: (p: { x: number; y: number; z: number; yaw: number }) => void;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, onSpawn?: (p: { x: number; y: number; z: number; yaw: number }) => void) {
     this.scene = scene;
+    this.onSpawn = onSpawn;
+    this.clientId = localStorage.getItem("sitapaila_client_id") || ("c_" + Math.random().toString(36).slice(2));
+    localStorage.setItem("sitapaila_client_id", this.clientId);
     const url = `${window.location.protocol}//${window.location.hostname}:3001`;
     this.socket = io(url, { reconnection: true, timeout: 5000 });
+    this.socket.on("connect", () => {
+      this.socket.emit("hello", this.clientId);
+    });
+    this.socket.on("spawn", (p: { x: number; y: number; z: number; yaw: number }) => {
+      if (this.onSpawn) this.onSpawn(p);
+    });
     this.socket.on("player:join", (p: { id: string; x: number; y: number; z: number; yaw: number }) => {
       if (this.remotes.has(p.id)) return;
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(4, 1.5, 2), new THREE.MeshStandardMaterial({ color: 0x3366cc }));

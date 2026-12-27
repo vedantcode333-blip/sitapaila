@@ -61,7 +61,15 @@ async function load() {
   terrain = new Terrain(demMeta, heights);
   scene.add(terrain.mesh);
   physics = await createPhysics(terrain);
-  mp = new MultiplayerClient(scene);
+  mp = new MultiplayerClient(scene, (p) => {
+    if (physics) {
+      physics.carBody.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
+      physics.carBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    }
+    car.position.set(p.x, p.y, p.z);
+    carYaw = p.yaw;
+    carSpeed = 0;
+  });
   // place car at physics body start
   car.position.copy(physics.carBody.translation() as any);
 
