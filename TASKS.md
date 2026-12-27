@@ -45,7 +45,7 @@ Ordered by value. Check off as completed.
 - [x] 28. Vehicle interiors and first-person camera.
 - [x] 29. Photo mode with free camera.
 - [x] 30. Weather hazards affecting physics.
-- [ ] 31. Replay system for drives.
+- [x] 31. Replay system for drives.
 - [ ] 32. Server-side anti-cheat and player profiles.
 - [ ] 33. Night lighting details (street lamps, windows).
 - [ ] 34. Accessibility options.

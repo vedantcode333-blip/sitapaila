@@ -71,6 +71,13 @@ let missionScore = 0;
 let damage = 0;
 let firstPerson = false;
 let photoMode = false;
+let replayRecording = false;
+let replayData: { x: number; y: number; z: number; yaw: number }[] = [];
+let replayPlaying = false;
+let replayIndex = 0;
+const ghost = new THREE.Mesh(new THREE.BoxGeometry(4, 1.5, 2), new THREE.MeshStandardMaterial({ color: 0x00ff00, transparent: true, opacity: 0.6 }));
+ghost.visible = false;
+scene.add(ghost);
 
 function saveState() {
   try {
@@ -215,6 +222,13 @@ window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   
   if (e.key.toLowerCase() === "p") { rainEnabled = !rainEnabled; rain.visible = rainEnabled; }
   if (e.key.toLowerCase() === "h") { damage = 0; }
   if (e.key.toLowerCase() === "v") { firstPerson = !firstPerson; }
+  if (e.key.toLowerCase() === "j") {
+    replayRecording = !replayRecording;
+    if (replayRecording) { replayData = []; replayPlaying = false; ghost.visible = false; }
+  }
+  if (e.key.toLowerCase() === "l") {
+    if (replayData.length > 0) { replayPlaying = !replayPlaying; replayIndex = 0; ghost.visible = replayPlaying; }
+  }
   if (e.key.toLowerCase() === "k") {
     photoMode = !photoMode;
     const hudEl = document.getElementById("hud");
@@ -393,6 +407,16 @@ function animate() {
       const d = Math.hypot(lm.x - car.position.x, lm.z - car.position.z);
       if (d < 12) { missionScore++; missionIndex++; missionTimer = 60; }
     }
+  }
+  if (replayRecording) {
+    replayData.push({ x: car.position.x, y: car.position.y, z: car.position.z, yaw: carYaw });
+  }
+  if (replayPlaying && replayData.length) {
+    const r = replayData[replayIndex];
+    ghost.position.set(r.x, r.y, r.z);
+    ghost.rotation.y = r.yaw;
+    replayIndex++;
+    if (replayIndex >= replayData.length) { replayPlaying = false; ghost.visible = false; }
   }
   audio.update(inCar ? carSpeed : 0);
   const carMat = car.material as THREE.MeshStandardMaterial;
