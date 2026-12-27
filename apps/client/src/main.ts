@@ -207,6 +207,9 @@ async function load() {
     const carGltf: any = await new Promise((res, rej) => gltfLoader.load("/assets/vehicles/car.glb", res, undefined, rej));
     const carModel = carGltf.scene;
     carModel.scale.setScalar(1);
+    const cbox = new THREE.Box3().setFromObject(carModel);
+    const ccenter = cbox.getCenter(new THREE.Vector3());
+    carModel.position.sub(ccenter);
     car.add(carModel);
     } catch (e) { console.error("car model load failed", e); }
 
@@ -214,6 +217,9 @@ async function load() {
     const bikeGltf: any = await new Promise((res, rej) => gltfLoader.load("/assets/vehicles/bike.glb", res, undefined, rej));
     const bikeModel = bikeGltf.scene;
     bikeModel.scale.setScalar(1);
+    const bbox = new THREE.Box3().setFromObject(bikeModel);
+    const bcenter = bbox.getCenter(new THREE.Vector3());
+    bikeModel.position.sub(bcenter);
     motorcycle.add(bikeModel);
   } catch (e) { console.error("bike model load failed", e); }
   loadState();
@@ -442,12 +448,14 @@ function animate() {
       body.setRotation({ x: 0, y: Math.sin(carYaw / 2), z: 0, w: Math.cos(carYaw / 2) }, true);
       const fx = -Math.sin(carYaw);
       const fz = -Math.cos(carYaw);
-      body.setLinvel({ x: fx * carSpeed, y: body.linvel().y, z: fz * carSpeed }, true);
+      body.setLinvel({ x: fx * carSpeed, y: 0, z: fz * carSpeed }, true);
       const t = body.translation();
+      const terrainY = terrain ? terrain.heightAt(t.x, t.z) : t.y;
+      body.setTranslation({ x: t.x, y: terrainY + 0.75, z: t.z }, true);
       const r = body.rotation();
-      car.position.set(t.x, t.y, t.z);
+      car.position.set(t.x, terrainY + 0.75, t.z);
       car.quaternion.set(r.x, r.y, r.z, r.w);
-      car.visible = !useMotorcycle;
+  car.visible = !useMotorcycle;
       motorcycle.position.copy(car.position);
       motorcycle.quaternion.copy(car.quaternion);
       motorcycle.visible = useMotorcycle;

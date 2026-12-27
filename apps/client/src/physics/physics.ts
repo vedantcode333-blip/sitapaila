@@ -35,13 +35,13 @@ export async function createPhysics(terrain: Terrain): Promise<PhysicsWorld> {
     console.error("heightfield failed", e);
   }
 
-  const carDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(0, terrain.heightAt(0, 0) + 2, 0);
+  const carDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(0, terrain.heightAt(0, 0) + 2, 0).setCcdEnabled(true);
   const carBody = world.createRigidBody(carDesc);
   carBody.lockRotations(true, true);
   const carCollider = RAPIER.ColliderDesc.cuboid(2, 0.75, 1);
   world.createCollider(carCollider, carBody);
 
-  const motoDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(0, terrain.heightAt(0, 0) + 2, 0);
+  const motoDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(0, terrain.heightAt(0, 0) + 2, 0).setCcdEnabled(true);
   const motorcycleBody = world.createRigidBody(motoDesc);
   motorcycleBody.lockRotations(true, true);
   const motoCollider = RAPIER.ColliderDesc.cuboid(0.5, 0.75, 1.5);
