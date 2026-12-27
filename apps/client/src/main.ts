@@ -82,7 +82,8 @@ async function load() {
   scene.add(roadsMesh);
   scene.add(buildRoadMarkings(roadsRes.roads, terrain));
   buildStreetlights(roadsRes.roads, terrain, scene);
-  minimap = new Minimap(roadsRes.roads, { minX: demMeta.minX, maxX: demMeta.maxX, minZ: demMeta.minZ, maxZ: demMeta.maxZ });
+  minimap = new Minimap(roadsRes.roads, { minX: demMeta.minX, maxX: demMeta.maxX, minZ: demMeta.minZ, maxZ: demMeta.maxZ }, lmRes.landmarks.map((l: any) => ({ name: l.name, x: l.x, z: l.z })));
+  buildLandmarks(lmRes.landmarks, terrain, scene);
 
   const bg = buildBuildings(bldRes.buildings, terrain);
   buildingsGroup = bg;
@@ -90,8 +91,6 @@ async function load() {
 
   const vegRes = await fetch("data/vegetation.json").then((r) => r.json());
   buildVegetation(vegRes.vegetation, terrain, scene);
-
-  buildLandmarks(lmRes.landmarks, terrain, scene);
 
   hud.textContent = "Sitapaila loaded. Roads:" + roadsRes.roads.length + " Buildings:" + bldRes.buildings.length + " | WASD drive, R reset";
 }
