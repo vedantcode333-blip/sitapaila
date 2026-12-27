@@ -243,7 +243,8 @@ async function load() {
       const hbox = new THREE.Box3().setFromObject(humanModel);
       const hcenter = hbox.getCenter(new THREE.Vector3());
       humanModel.position.sub(hcenter);
-      humanModel.position.y += 0.6;
+      humanModel.rotation.x = -Math.PI / 2;
+      humanModel.position.y += 0.4;
       humanModel.position.z -= 0.1;
       motorcycle.add(humanModel);
     } catch (e) { console.error("human model load failed", e); }
