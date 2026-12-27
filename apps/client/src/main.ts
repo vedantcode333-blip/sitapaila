@@ -47,6 +47,7 @@ let terrain: Terrain | null = null;
 let physics: PhysicsWorld | null = null;
 let minimap: Minimap | null = null;
 let mp: MultiplayerClient | null = null;
+let buildingsGroup: THREE.Group | null = null;
 
 async function load() {
   hud.textContent = "Loading data...";
@@ -77,8 +78,9 @@ async function load() {
   scene.add(roadsMesh);
   minimap = new Minimap(roadsRes.roads, { minX: demMeta.minX, maxX: demMeta.maxX, minZ: demMeta.minZ, maxZ: demMeta.maxZ });
 
-  const buildingsMesh = buildBuildings(bldRes.buildings, terrain);
-  scene.add(buildingsMesh);
+  const bg = buildBuildings(bldRes.buildings, terrain);
+  buildingsGroup = bg;
+  scene.add(bg);
 
   const vegRes = await fetch("data/vegetation.json").then((r) => r.json());
   buildVegetation(vegRes.vegetation, terrain, scene);
@@ -172,6 +174,12 @@ function animate() {
       controls.target.lerp(player.position, 0.2);
     }
     controls.update();
+  }
+  if (buildingsGroup) {
+    for (const child of buildingsGroup.children as THREE.Mesh[]) {
+      const center = child.userData.center as THREE.Vector3;
+      child.visible = camera.position.distanceTo(center) < 1000;
+    }
   }
   renderer.render(scene, camera);
 }

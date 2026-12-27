@@ -1,0 +1,21 @@
+# Task List
+
+Ordered by value. Check off as completed.
+
+## Phase A: Performance
+- [x] 1. Chunk streaming and LOD for terrain, roads, and buildings.
+- [ ] 2. Instanced rendering for repeated props.
+
+## Phase B: Gameplay
+- [ ] 3. Motorcycle physics and vehicle switching.
+- [ ] 4. Road surfaces with markings and lane detail.
+- [ ] 5. Main menu, vehicle selection, and settings.
+
+## Phase C: Content
+- [ ] 6. Detailed landmark models and PBR textures.
+- [ ] 7. Day/night refinements and weather.
+
+## Phase D: Quality
+- [ ] 8. Automated tests for geospatial transforms and gameplay.
+- [ ] 9. Multiplayer server validation and rooms.
+EOF
