@@ -41,7 +41,12 @@ export function buildLandmarks(list: LandmarkData[], terrain: Terrain, scene: TH
         scene.add(model);
       },
       undefined,
-      (err) => console.error("Failed to load landmark model", file, err)
+      (err) => {
+        console.error("Failed to load landmark model", file, err);
+        const fallback = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 5), new THREE.MeshStandardMaterial({ color: 0x888888 }));
+        fallback.position.set(lm.x, y + 2.5, lm.z);
+        scene.add(fallback);
+      }
     );
   }
 }

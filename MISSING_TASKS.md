@@ -1,7 +1,7 @@
 # Missing items tracker
 
 - [x] 45. Add automated coordinate tests.
-- [ ] 46. Improve landmark models.
+- [x] 46. Improve landmark models.
 - [ ] 47. Make multiplayer testable in preview.
 - [ ] 48. Native mobile app wrapper.
 - [ ] 49. Verify VR support.
