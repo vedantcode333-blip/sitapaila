@@ -10,6 +10,7 @@ import { Minimap } from "./ui/minimap";
 import { buildVegetation } from "./vegetation/vegetation";
 import { buildStreetlights } from "./props/props";
 import { AudioEngine } from "./audio/audio";
+import { TrafficManager } from "./traffic/traffic";
 import { MultiplayerClient } from "./multiplayer/client";
 
 const app = document.getElementById("app")!;
@@ -52,6 +53,7 @@ let minimap: Minimap | null = null;
 let mp: MultiplayerClient | null = null;
 let buildingsGroup: THREE.Group | null = null;
 const audio = new AudioEngine();
+let traffic: TrafficManager | null = null;
 
 async function load() {
   hud.textContent = "Loading data...";
@@ -82,6 +84,7 @@ async function load() {
   scene.add(roadsMesh);
   scene.add(buildRoadMarkings(roadsRes.roads, terrain));
   buildStreetlights(roadsRes.roads, terrain, scene);
+  traffic = new TrafficManager(scene, terrain, roadsRes.roads);
   minimap = new Minimap(roadsRes.roads, { minX: demMeta.minX, maxX: demMeta.maxX, minZ: demMeta.minZ, maxZ: demMeta.maxZ }, lmRes.landmarks.map((l: any) => ({ name: l.name, x: l.x, z: l.z })));
   buildLandmarks(lmRes.landmarks, terrain, scene);
 
@@ -224,6 +227,7 @@ function animate() {
     }
   }
   audio.update(inCar ? carSpeed : 0);
+  if (traffic) traffic.update(dt);
   renderer.render(scene, camera);
 }
 const menuEl = document.getElementById("menu");
