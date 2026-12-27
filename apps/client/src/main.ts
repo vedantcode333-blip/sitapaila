@@ -28,6 +28,10 @@ const isMobile = /Mobi|Android|iPhone|iPad/i.test(window.navigator.userAgent) ||
 renderer.shadowMap.enabled = !isMobile;
 renderer.xr.enabled = true;
 app.appendChild(renderer.domElement);
+renderer.domElement.setAttribute("role", "img");
+renderer.domElement.setAttribute("aria-label", "Sitapaila 3D open world game view");
+hud.setAttribute("role", "status");
+hud.setAttribute("aria-live", "polite");
 document.body.appendChild(VRButton.createButton(renderer));
 
 const scene = new THREE.Scene();

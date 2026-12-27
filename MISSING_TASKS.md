@@ -11,4 +11,4 @@
 - [x] 53. Add CI/CD pipeline.
 - [x] 54. Add localization.
 - [x] 55. Sync replay and save to server.
-- [ ] 56. Improve accessibility (screen reader).
+- [x] 56. Improve accessibility (screen reader).
