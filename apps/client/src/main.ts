@@ -548,4 +548,5 @@ document.querySelectorAll("#touch button, #touch2 button").forEach((btn) => {
   });
 });
 
+if ("serviceWorker" in window.navigator) { window.navigator.serviceWorker.register("/sw.js").catch(() => {}); }
 renderer.setAnimationLoop(animate);

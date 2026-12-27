@@ -1,0 +1,9 @@
+{
+  "name": "Sitapaila Open World",
+  "short_name": "Sitapaila",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#87aecd",
+  "theme_color": "#87aecd",
+  "icons": []
+}
