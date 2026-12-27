@@ -142,9 +142,11 @@ window.addEventListener("resize", () => {
 
 const clock = new THREE.Clock();
 let dayTime = 0.25; // 0..1
+let started = false;
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
+  if (!started) { renderer.render(scene, camera); return; }
   dayTime = (dayTime + dt / 120) % 1;
   const sunAngle = dayTime * Math.PI * 2;
   sun.position.set(Math.cos(sunAngle) * 500, Math.sin(sunAngle) * 400 + 100, Math.sin(sunAngle) * 200);
@@ -204,4 +206,12 @@ function animate() {
   }
   renderer.render(scene, camera);
 }
+const menuEl = document.getElementById("menu");
+const playBtn = document.getElementById("playBtn");
+const carBtn = document.getElementById("carBtn");
+const motoBtn = document.getElementById("motoBtn");
+if (playBtn) playBtn.addEventListener("click", () => { started = true; if (menuEl) menuEl.style.display = "none"; });
+if (carBtn) carBtn.addEventListener("click", () => { useMotorcycle = false; car.visible = true; motorcycle.visible = inCar; });
+if (motoBtn) motoBtn.addEventListener("click", () => { useMotorcycle = true; car.visible = false; motorcycle.visible = inCar; });
+
 animate();
