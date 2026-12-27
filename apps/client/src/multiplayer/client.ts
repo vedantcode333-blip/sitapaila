@@ -10,6 +10,7 @@ export class MultiplayerClient {
   sendTimer = 0;
   clientId: string;
   onSpawn?: (p: { x: number; y: number; z: number; yaw: number }) => void;
+  rooms: { room: string; count: number }[] = [];
 
   constructor(scene: THREE.Scene, onSpawn?: (p: { x: number; y: number; z: number; yaw: number }) => void) {
     this.scene = scene;
@@ -24,6 +25,9 @@ export class MultiplayerClient {
     });
     this.socket.on("spawn", (p: { x: number; y: number; z: number; yaw: number }) => {
       if (this.onSpawn) this.onSpawn(p);
+    });
+    this.socket.on("rooms:data", (list: { room: string; count: number }[]) => {
+      this.rooms = list;
     });
     this.socket.on("player:join", (p: { id: string; x: number; y: number; z: number; yaw: number }) => {
       if (this.remotes.has(p.id)) return;
@@ -43,6 +47,9 @@ export class MultiplayerClient {
       if (r) { this.scene.remove(r.mesh); this.remotes.delete(id); }
     });
   }
+
+  requestRooms() { this.socket.emit("rooms:list"); }
+  joinRoom(name: string) { this.socket.emit("room:join", name); }
 
   update(dt: number, selfPos: THREE.Vector3, selfYaw: number) {
     // send

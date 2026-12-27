@@ -26,6 +26,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS profiles (
 interface PlayerState { id: string; room: string; name: string; x: number; y: number; z: number; yaw: number; lastT: number; }
 
 const players = new Map<string, PlayerState>();
+const rooms = new Map<string, Set<string>>();
+function ensureRoom(r: string) { if (!rooms.has(r)) rooms.set(r, new Set()); return rooms.get(r)!; }
 const saveStmt = db.prepare(`INSERT INTO players (id,room,x,y,z,yaw,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET room=excluded.room,x=excluded.x,y=excluded.y,z=excluded.z,yaw=excluded.yaw,updated_at=excluded.updated_at`);
 const loadStmt = db.prepare(`SELECT room,x,y,z,yaw FROM players WHERE id=?`);
 const upsertProfile = db.prepare(`INSERT INTO profiles (id,name,created_at) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name`);
@@ -50,6 +52,7 @@ io.on("connection", (socket) => {
     }
     players.set(socket.id, state);
     socket.join(room);
+    ensureRoom(room).add(socket.id);
     socket.emit("init", { id: socket.id, room });
     socket.emit("spawn", { x: state.x, y: state.y, z: state.z, yaw: state.yaw });
     for (const p of players.values()) {
@@ -74,11 +77,31 @@ io.on("connection", (socket) => {
     socket.to(p.room).emit("player:update", { ...p });
   });
 
+  socket.on("rooms:list", () => {
+    const list = Array.from(rooms.entries()).map(([r, s]) => ({ room: r, count: s.size }));
+    socket.emit("rooms:data", list);
+  });
+
+  socket.on("room:join", (newRoom: string) => {
+    const r = (newRoom || "world").slice(0, 32);
+    const p = players.get(socket.id);
+    if (!p) return;
+    const old = p.room;
+    rooms.get(old)?.delete(socket.id);
+    socket.leave(old);
+    p.room = r;
+    ensureRoom(r).add(socket.id);
+    socket.join(r);
+    socket.emit("init", { id: socket.id, room: r });
+    socket.emit("spawn", { x: p.x, y: p.y, z: p.z, yaw: p.yaw });
+  });
+
   socket.on("disconnect", () => {
     const p = players.get(socket.id);
     if (p) {
       try { saveStmt.run(socket.id, p.room, p.x, p.y, p.z, p.yaw, Date.now()); } catch (e) { console.error(e); }
     }
+    if (p) rooms.get(p.room)?.delete(socket.id);
     players.delete(socket.id);
     if (p) io.to(p.room).emit("player:leave", socket.id);
   });

@@ -72,6 +72,7 @@ let missionScore = 0;
 let damage = 0;
 let firstPerson = false;
 let photoMode = false;
+let roomBrowserOpen = false;
 let replayRecording = false;
 let replayData: { x: number; y: number; z: number; yaw: number }[] = [];
 let replayPlaying = false;
@@ -231,6 +232,12 @@ window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   
   if (e.key.toLowerCase() === "l") {
     if (replayData.length > 0) { replayPlaying = !replayPlaying; replayIndex = 0; ghost.visible = replayPlaying; }
   }
+  if (e.key.toLowerCase() === "b") {
+    roomBrowserOpen = !roomBrowserOpen;
+    if (roomBrowserOpen && mp) mp.requestRooms();
+  }
+  if (e.key.toLowerCase() === "1") { if (mp) mp.joinRoom("world"); }
+  if (e.key.toLowerCase() === "2") { if (mp) mp.joinRoom("race"); }
   if (e.key.toLowerCase() === "c") {
     if (minimap) { minimap.colorblind = !minimap.colorblind; }
   }
@@ -355,7 +362,7 @@ function animate() {
       if (useMotorcycle) motorcycle.rotation.z = ((keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0)) * 0.35;
       if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
       if (mp) mp.update(dt, car.position, carYaw);
-      hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + (missionActive ? " | Mission: " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score:" + missionScore : "") + " | F exit, H repair, O mission";
+      hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + (missionActive ? " | Mission: " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score:" + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + " | F exit, H repair, O mission, B browser";
       if (firstPerson) {
         const forward = new THREE.Vector3(-Math.sin(carYaw), 0, -Math.cos(carYaw));
         camera.position.copy(car.position).add(new THREE.Vector3(0, 1.2, 0));
@@ -376,7 +383,7 @@ function animate() {
       // keep on terrain
       const terrainH = terrain ? terrain.heightAt(player.position.x, player.position.z) : player.position.y;
       player.position.y = terrainH + 1;
-      hud.textContent = "On foot | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + " | F enter (near car)";
+      hud.textContent = "On foot | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + " | F enter (near car)";
       camera.position.lerp(new THREE.Vector3(player.position.x + 8, player.position.y + 6, player.position.z + 8), 0.1);
       controls.target.lerp(player.position, 0.2);
     }

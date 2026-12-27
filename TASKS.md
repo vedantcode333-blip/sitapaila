@@ -49,4 +49,16 @@ Ordered by value. Check off as completed.
 - [x] 32. Server-side anti-cheat and player profiles.
 - [x] 33. Night lighting details (street lamps, windows).
 - [x] 34. Accessibility options.
+
+## Phase H: Follow-up ideas (ranked)
+- [ ] 35. Server browser and matchmaking.
+- [ ] 36. Leaderboard for mission scores.
+- [ ] 37. Fuel and refuel stations.
+- [ ] 38. Vehicle upgrades and tuning.
+- [ ] 39. Pedestrian and cyclist traffic.
+- [ ] 40. Dynamic events (accidents, closures).
+- [ ] 41. Track editor for custom routes.
+- [ ] 42. VR support.
+- [ ] 43. Modding support.
+- [ ] 44. Mobile app wrapper.
 EOF
