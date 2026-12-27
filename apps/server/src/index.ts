@@ -17,52 +17,61 @@ db.exec(`CREATE TABLE IF NOT EXISTS players (
   yaw REAL NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL
 )`);
+db.exec(`CREATE TABLE IF NOT EXISTS profiles (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL DEFAULT 'Player',
+  created_at INTEGER NOT NULL
+)`);
 
-interface PlayerState { id: string; room: string; x: number; y: number; z: number; yaw: number; }
+interface PlayerState { id: string; room: string; name: string; x: number; y: number; z: number; yaw: number; lastT: number; }
 
 const players = new Map<string, PlayerState>();
 const saveStmt = db.prepare(`INSERT INTO players (id,room,x,y,z,yaw,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET room=excluded.room,x=excluded.x,y=excluded.y,z=excluded.z,yaw=excluded.yaw,updated_at=excluded.updated_at`);
 const loadStmt = db.prepare(`SELECT room,x,y,z,yaw FROM players WHERE id=?`);
+const upsertProfile = db.prepare(`INSERT INTO profiles (id,name,created_at) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name`);
+const getProfile = db.prepare(`SELECT name FROM profiles WHERE id=?`);
 
 function clamp(v: number, min: number, max: number) { return Math.max(min, Math.min(max, v)); }
 
 io.on("connection", (socket) => {
   let room = "world";
-  let state: PlayerState = { id: socket.id, room, x: 0, y: 0, z: 0, yaw: 0 };
+  let state: PlayerState = { id: socket.id, room, name: "Player", x: 0, y: 0, z: 0, yaw: 0, lastT: Date.now() };
 
-  socket.on("hello", (clientId: string, requestedRoom?: string) => {
+  socket.on("hello", (clientId: string, requestedRoom?: string, name?: string) => {
     if (requestedRoom && typeof requestedRoom === "string") room = requestedRoom.slice(0, 32);
+    const safeName = (typeof name === "string" ? name : "Player").slice(0, 24);
+    try { upsertProfile.run(clientId, safeName, Date.now()); } catch {}
     const row = loadStmt.get(clientId) as { room: string; x: number; y: number; z: number; yaw: number } | undefined;
     if (row) {
-      state = { id: socket.id, room: row.room || room, x: row.x, y: row.y, z: row.z, yaw: row.yaw };
+      state = { id: socket.id, room: row.room || room, name: safeName, x: row.x, y: row.y, z: row.z, yaw: row.yaw, lastT: Date.now() };
       room = state.room;
     } else {
-      state = { id: socket.id, room, x: 0, y: 0, z: 0, yaw: 0 };
+      state = { id: socket.id, room, name: safeName, x: 0, y: 0, z: 0, yaw: 0, lastT: Date.now() };
     }
     players.set(socket.id, state);
     socket.join(room);
     socket.emit("init", { id: socket.id, room });
     socket.emit("spawn", { x: state.x, y: state.y, z: state.z, yaw: state.yaw });
-    // send existing players in room
     for (const p of players.values()) {
-      if (p.id !== socket.id && p.room === room) socket.emit("player:join", p);
+      if (p.id !== socket.id && p.room === room) socket.emit("player:join", { ...p });
     }
-    socket.to(room).emit("player:join", state);
+    socket.to(room).emit("player:join", { ...state });
   });
 
-  const lastUpdate = { t: 0 };
   socket.on("player:update", (data: any) => {
-    const now = Date.now();
-    if (now - lastUpdate.t < 50) return;
-    lastUpdate.t = now;
     const p = players.get(socket.id);
     if (!p) return;
     if (!data || typeof data.x !== "number") return;
+    const now = Date.now();
+    const dt = Math.max(0.001, (now - p.lastT) / 1000);
+    const dist = Math.hypot(data.x - p.x, data.z - p.z);
+    if (dist / dt > 60) return; // anti-cheat: reject too fast
     p.x = clamp(data.x, -10000, 10000);
     p.y = clamp(data.y, -100, 10000);
     p.z = clamp(data.z, -10000, 10000);
     p.yaw = typeof data.yaw === "number" ? data.yaw : p.yaw;
-    socket.to(p.room).emit("player:update", p);
+    p.lastT = now;
+    socket.to(p.room).emit("player:update", { ...p });
   });
 
   socket.on("disconnect", () => {

@@ -46,7 +46,7 @@ Ordered by value. Check off as completed.
 - [x] 29. Photo mode with free camera.
 - [x] 30. Weather hazards affecting physics.
 - [x] 31. Replay system for drives.
-- [ ] 32. Server-side anti-cheat and player profiles.
+- [x] 32. Server-side anti-cheat and player profiles.
 - [ ] 33. Night lighting details (street lamps, windows).
 - [ ] 34. Accessibility options.
 EOF

@@ -18,8 +18,9 @@ export class MultiplayerClient {
     localStorage.setItem("sitapaila_client_id", this.clientId);
     const url = `${window.location.protocol}//${window.location.hostname}:3001`;
     this.socket = io(url, { reconnection: true, timeout: 5000 });
+    const name = localStorage.getItem("sitapaila_name") || "Player";
     this.socket.on("connect", () => {
-      this.socket.emit("hello", this.clientId, "world");
+      this.socket.emit("hello", this.clientId, "world", name);
     });
     this.socket.on("spawn", (p: { x: number; y: number; z: number; yaw: number }) => {
       if (this.onSpawn) this.onSpawn(p);
