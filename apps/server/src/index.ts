@@ -22,6 +22,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS profiles (
   name TEXT NOT NULL DEFAULT 'Player',
   created_at INTEGER NOT NULL
 )`);
+db.exec(`CREATE TABLE IF NOT EXISTS leaderboard (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  score INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+)`);
 
 interface PlayerState { id: string; room: string; name: string; x: number; y: number; z: number; yaw: number; lastT: number; }
 
@@ -31,6 +37,8 @@ function ensureRoom(r: string) { if (!rooms.has(r)) rooms.set(r, new Set()); ret
 const saveStmt = db.prepare(`INSERT INTO players (id,room,x,y,z,yaw,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET room=excluded.room,x=excluded.x,y=excluded.y,z=excluded.z,yaw=excluded.yaw,updated_at=excluded.updated_at`);
 const loadStmt = db.prepare(`SELECT room,x,y,z,yaw FROM players WHERE id=?`);
 const upsertProfile = db.prepare(`INSERT INTO profiles (id,name,created_at) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name`);
+const insertScore = db.prepare(`INSERT INTO leaderboard (name,score,created_at) VALUES (?,?,?)`);
+const topScores = db.prepare(`SELECT name,score FROM leaderboard ORDER BY score DESC, created_at ASC LIMIT 10`);
 const getProfile = db.prepare(`SELECT name FROM profiles WHERE id=?`);
 
 function clamp(v: number, min: number, max: number) { return Math.max(min, Math.min(max, v)); }
@@ -94,6 +102,16 @@ io.on("connection", (socket) => {
     socket.join(r);
     socket.emit("init", { id: socket.id, room: r });
     socket.emit("spawn", { x: p.x, y: p.y, z: p.z, yaw: p.yaw });
+  });
+
+  socket.on("leaderboard:submit", (name: string, score: number) => {
+    const safeName = (typeof name === "string" ? name : "Player").slice(0, 24);
+    const safeScore = typeof score === "number" ? Math.max(0, Math.floor(score)) : 0;
+    try { insertScore.run(safeName, safeScore, Date.now()); } catch (e) { console.error(e); }
+  });
+
+  socket.on("leaderboard:get", () => {
+    try { socket.emit("leaderboard:data", topScores.all()); } catch (e) { console.error(e); }
   });
 
   socket.on("disconnect", () => {

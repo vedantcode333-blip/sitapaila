@@ -73,6 +73,7 @@ let damage = 0;
 let firstPerson = false;
 let photoMode = false;
 let roomBrowserOpen = false;
+let leaderboardOpen = false;
 let replayRecording = false;
 let replayData: { x: number; y: number; z: number; yaw: number }[] = [];
 let replayPlaying = false;
@@ -238,6 +239,10 @@ window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   
   }
   if (e.key.toLowerCase() === "1") { if (mp) mp.joinRoom("world"); }
   if (e.key.toLowerCase() === "2") { if (mp) mp.joinRoom("race"); }
+  if (e.key.toLowerCase() === "t") {
+    leaderboardOpen = !leaderboardOpen;
+    if (leaderboardOpen && mp) mp.requestLeaderboard();
+  }
   if (e.key.toLowerCase() === "c") {
     if (minimap) { minimap.colorblind = !minimap.colorblind; }
   }
@@ -362,7 +367,7 @@ function animate() {
       if (useMotorcycle) motorcycle.rotation.z = ((keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0)) * 0.35;
       if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
       if (mp) mp.update(dt, car.position, carYaw);
-      hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + (missionActive ? " | Mission: " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score:" + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + " | F exit, H repair, O mission, B browser";
+      hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + (missionActive ? " | Mission: " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score:" + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | F exit, H repair, O mission, B browser, T leaderboard";
       if (firstPerson) {
         const forward = new THREE.Vector3(-Math.sin(carYaw), 0, -Math.cos(carYaw));
         camera.position.copy(car.position).add(new THREE.Vector3(0, 1.2, 0));
@@ -383,7 +388,7 @@ function animate() {
       // keep on terrain
       const terrainH = terrain ? terrain.heightAt(player.position.x, player.position.z) : player.position.y;
       player.position.y = terrainH + 1;
-      hud.textContent = "On foot | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + " | F enter (near car)";
+      hud.textContent = "On foot | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | F enter (near car)";
       camera.position.lerp(new THREE.Vector3(player.position.x + 8, player.position.y + 6, player.position.z + 8), 0.1);
       controls.target.lerp(player.position, 0.2);
     }
@@ -422,7 +427,7 @@ function animate() {
     if (landmarkList.length) {
       const lm = landmarkList[missionIndex % landmarkList.length];
       const d = Math.hypot(lm.x - car.position.x, lm.z - car.position.z);
-      if (d < 12) { missionScore++; missionIndex++; missionTimer = 60; }
+      if (d < 12) { missionScore++; missionIndex++; missionTimer = 60; if (mp) mp.submitScore(localStorage.getItem("sitapaila_name") || "Player", missionScore); }
     }
   }
   if (replayRecording) {
