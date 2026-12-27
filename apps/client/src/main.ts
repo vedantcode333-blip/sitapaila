@@ -160,13 +160,21 @@ for (let i = 0; i < 12; i++) {
 
 async function load() {
   hud.textContent = "Loading data...";
-  const [demMeta, roadsRes, bldRes, lmRes, hmBuf] = await Promise.all([
-    fetch("data/dem.json").then((r) => r.json()),
-    fetch("data/roads.json").then((r) => r.json()),
-    fetch("data/buildings.json").then((r) => r.json()),
-    fetch("data/landmarks.json").then((r) => r.json()),
-    fetch("data/heightmap.bin").then((r) => r.arrayBuffer()),
-  ]);
+  let loaded;
+  try {
+    loaded = await Promise.all([
+      fetch("data/dem.json").then((r) => { if (!r.ok) throw new Error("dem"); return r.json(); }),
+      fetch("data/roads.json").then((r) => { if (!r.ok) throw new Error("roads"); return r.json(); }),
+      fetch("data/buildings.json").then((r) => { if (!r.ok) throw new Error("buildings"); return r.json(); }),
+      fetch("data/landmarks.json").then((r) => { if (!r.ok) throw new Error("landmarks"); return r.json(); }),
+      fetch("data/heightmap.bin").then((r) => { if (!r.ok) throw new Error("heightmap"); return r.arrayBuffer(); }),
+    ]);
+  } catch (e) {
+    hud.textContent = "Failed to load data. Run npm run process:data.";
+    console.error(e);
+    return;
+  }
+  const [demMeta, roadsRes, bldRes, lmRes, hmBuf] = loaded;
   const heights = new Float32Array(hmBuf);
   terrain = new Terrain(demMeta, heights);
   scene.add(terrain.mesh);

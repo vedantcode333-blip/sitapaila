@@ -7,7 +7,7 @@
 - [ ] 49. Verify VR support.
 - [x] 50. Leaderboard authentication and validation.
 - [x] 51. Add PWA icons.
-- [ ] 52. Error handling for missing data files.
+- [x] 52. Error handling for missing data files.
 - [ ] 53. Add CI/CD pipeline.
 - [ ] 54. Add localization.
 - [ ] 55. Sync replay and save to server.
