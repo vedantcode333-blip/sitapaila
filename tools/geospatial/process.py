@@ -67,6 +67,7 @@ elements = raw["elements"]
 
 roads = []
 buildings = []
+vegetation = []
 for el in elements:
     if el.get("type") != "way":
         continue
@@ -82,6 +83,13 @@ for el in elements:
             "highway": tags.get("highway"),
             "name": tags.get("name"),
             "coords": [[round(p[0],1),round(p[1],1)] for p in local]
+        })
+    if tags.get("natural") in ("wood",) or tags.get("landuse") in ("forest", "meadow") or tags.get("natural") == "scrub":
+        vegType = tags.get("natural") or tags.get("landuse")
+        vegetation.append({
+            "id": el["id"],
+            "type": vegType,
+            "coords": [[round(p[0], 1), round(p[1], 1)] for p in local],
         })
     if "building" in tags:
         # estimate height: levels if present else 3 floors (~3m each, min 6)
@@ -100,7 +108,8 @@ for el in elements:
 
 json.dump({"roads": roads}, open(os.path.join(OUT,"roads.json"),"w"), separators=(",",":"))
 json.dump({"buildings": buildings}, open(os.path.join(OUT,"buildings.json"),"w"), separators=(",",":"))
-print("roads", len(roads), "buildings", len(buildings))
+json.dump({"vegetation": vegetation}, open(os.path.join(OUT,"vegetation.json"),"w"), separators=(",",":"))
+print("roads", len(roads), "buildings", len(buildings), "vegetation", len(vegetation))
 
 # ---- Landmarks ----
 landmarks = [

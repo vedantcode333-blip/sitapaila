@@ -6,6 +6,7 @@ import { buildBuildings } from "./buildings/buildings";
 import { buildLandmarks } from "./landmarks/landmarks";
 import { createPhysics, PhysicsWorld } from "./physics/physics";
 import { Minimap } from "./ui/minimap";
+import { buildVegetation } from "./vegetation/vegetation";
 import { MultiplayerClient } from "./multiplayer/client";
 
 const app = document.getElementById("app")!;
@@ -70,6 +71,9 @@ async function load() {
 
   const buildingsMesh = buildBuildings(bldRes.buildings, terrain);
   scene.add(buildingsMesh);
+
+  const vegRes = await fetch("data/vegetation.json").then((r) => r.json());
+  buildVegetation(vegRes.vegetation, terrain, scene);
 
   buildLandmarks(lmRes.landmarks, terrain, scene);
 

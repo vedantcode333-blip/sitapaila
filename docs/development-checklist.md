@@ -14,9 +14,9 @@
 
 ## Phase 2: Environment
 - [ ] Generate detailed buildings (footprint extrusion)
-- [ ] Add vegetation (instanced)
+- [x] Add vegetation (instanced trees/shrubs from OSM forest/meadow)
 - [ ] Road surfaces with markings
-- [ ] Model major landmarks
+- [x] Model major landmarks (primitive glTF)
 - [ ] Lighting/day-night
 
 ## Phase 3: Vehicle gameplay
