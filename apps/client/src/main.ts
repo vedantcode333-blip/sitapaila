@@ -226,6 +226,10 @@ async function load() {
   fetch("data/water.json").then((r) => r.json()).then((wRes) => buildWater(wRes.water, terrain as any, scene)).catch(() => {});
   buildVegetation(vegRes.vegetation, terrain, scene);
 
+  fetch("mods/mod.json").then((r) => r.json()).then((mod) => {
+    if (mod.carColor) (car.material as THREE.MeshStandardMaterial).color.set(mod.carColor);
+    if (mod.maxSpeedBase) maxSpeedBase = mod.maxSpeedBase;
+  }).catch(() => {});
   hud.textContent = "Sitapaila loaded. Roads:" + roadsRes.roads.length + " Buildings:" + bldRes.buildings.length + " | WASD drive, R reset";
 }
 

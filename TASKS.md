@@ -59,6 +59,6 @@ Ordered by value. Check off as completed.
 - [x] 40. Dynamic events (accidents, closures).
 - [x] 41. Track editor for custom routes.
 - [x] 42. VR support.
-- [ ] 43. Modding support.
+- [x] 43. Modding support.
 - [ ] 44. Mobile app wrapper.
 EOF
