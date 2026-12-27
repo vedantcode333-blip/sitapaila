@@ -1,7 +1,48 @@
 import { io, Socket } from "socket.io-client";
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 
-export interface RemotePlayer { id: string; mesh: THREE.Mesh; target: THREE.Vector3; yaw: number; }
+export interface RemotePlayer { id: string; mesh: THREE.Group; target: THREE.Vector3; yaw: number; }
+
+function addRider(group: THREE.Group) {
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xffcc99 });
+  const clothMat = new THREE.MeshStandardMaterial({ color: 0x2244aa });
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), skinMat);
+  head.position.set(0, 0.95, -0.15);
+  group.add(head);
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.5, 0.2), clothMat);
+  torso.position.set(0, 0.55, -0.15);
+  group.add(torso);
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.1), clothMat);
+  armL.position.set(-0.25, 0.55, 0.0);
+  group.add(armL);
+  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.1), clothMat);
+  armR.position.set(0.25, 0.55, 0.0);
+  group.add(armR);
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 0.12), clothMat);
+  legL.position.set(-0.12, 0.2, 0.1);
+  group.add(legL);
+  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 0.12), clothMat);
+  legR.position.set(0.12, 0.2, 0.1);
+  group.add(legR);
+}
+
+async function loadBikeModel(group: THREE.Group) {
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  try {
+    const gltf: any = await new Promise((res, rej) => loader.load("/assets/vehicles/bike.glb", res, undefined, rej));
+    const model = gltf.scene;
+    model.scale.setScalar(1);
+    const box = new THREE.Box3().setFromObject(model);
+    const center = box.getCenter(new THREE.Vector3());
+    model.position.sub(center);
+    group.add(model);
+  } catch (e) {
+    console.error("remote bike model load failed", e);
+  }
+}
 
 export class MultiplayerClient {
   socket: Socket;
@@ -35,10 +76,12 @@ export class MultiplayerClient {
     });
     this.socket.on("player:join", (p: { id: string; x: number; y: number; z: number; yaw: number }) => {
       if (this.remotes.has(p.id)) return;
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(4, 1.5, 2), new THREE.MeshStandardMaterial({ color: 0x3366cc }));
-      mesh.position.set(p.x, p.y, p.z);
-      this.scene.add(mesh);
-      this.remotes.set(p.id, { id: p.id, mesh, target: new THREE.Vector3(p.x, p.y, p.z), yaw: p.yaw });
+      const group = new THREE.Group();
+      group.position.set(p.x, p.y, p.z);
+      addRider(group);
+      this.scene.add(group);
+      this.remotes.set(p.id, { id: p.id, mesh: group, target: new THREE.Vector3(p.x, p.y, p.z), yaw: p.yaw });
+      loadBikeModel(group);
     });
     this.socket.on("player:update", (p: { id: string; x: number; y: number; z: number; yaw: number }) => {
       const r = this.remotes.get(p.id);
@@ -63,13 +106,11 @@ export class MultiplayerClient {
   }
 
   update(dt: number, selfPos: THREE.Vector3, selfYaw: number) {
-    // send
     this.sendTimer += dt;
     if (this.sendTimer > 0.1) {
       this.sendTimer = 0;
       this.socket.emit("player:update", { x: selfPos.x, y: selfPos.y, z: selfPos.z, yaw: selfYaw });
     }
-    // interpolate remotes
     for (const r of this.remotes.values()) {
       r.mesh.position.lerp(r.target, 0.2);
       r.mesh.rotation.y = r.yaw;

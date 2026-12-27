@@ -221,6 +221,29 @@ async function load() {
     const bcenter = bbox.getCenter(new THREE.Vector3());
     bikeModel.position.sub(bcenter);
     motorcycle.add(bikeModel);
+    // add a simple human rider
+    const rider = new THREE.Group();
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xffcc99 });
+    const clothMat = new THREE.MeshStandardMaterial({ color: 0x2244aa });
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), skinMat);
+    head.position.set(0, 0.95, -0.15);
+    rider.add(head);
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.5, 0.2), clothMat);
+    torso.position.set(0, 0.55, -0.15);
+    rider.add(torso);
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.1), clothMat);
+    armL.position.set(-0.25, 0.55, 0.0);
+    rider.add(armL);
+    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.1), clothMat);
+    armR.position.set(0.25, 0.55, 0.0);
+    rider.add(armR);
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 0.12), clothMat);
+    legL.position.set(-0.12, 0.2, 0.1);
+    rider.add(legL);
+    const legR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 0.12), clothMat);
+    legR.position.set(0.12, 0.2, 0.1);
+    rider.add(legR);
+    motorcycle.add(rider);
   } catch (e) { console.error("bike model load failed", e); }
   loadState();
   if (mp) mp.loadState((s: any) => { if (s) applyState(s); });
@@ -451,9 +474,10 @@ function animate() {
       body.setLinvel({ x: fx * carSpeed, y: 0, z: fz * carSpeed }, true);
       const t = body.translation();
       const terrainY = terrain ? terrain.heightAt(t.x, t.z) : t.y;
-      body.setTranslation({ x: t.x, y: terrainY + 0.75, z: t.z }, true);
+      const offsetY = useMotorcycle ? 0.5 : 0.75;
+      body.setTranslation({ x: t.x, y: terrainY + offsetY, z: t.z }, true);
       const r = body.rotation();
-      car.position.set(t.x, terrainY + 0.75, t.z);
+      car.position.set(t.x, terrainY + (useMotorcycle ? 0.5 : 0.75), t.z);
       car.quaternion.set(r.x, r.y, r.z, r.w);
   car.visible = !useMotorcycle;
       motorcycle.position.copy(car.position);
