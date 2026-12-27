@@ -13,7 +13,7 @@ Ordered by value. Check off as completed.
 
 ## Phase C: Content
 - [x] 6. Detailed landmark models (improved assemblies; PBR textures pending).
-- [ ] 7. Day/night refinements and weather.
+- [x] 7. Day/night refinements and weather.
 
 ## Phase D: Quality
 - [ ] 8. Automated tests for geospatial transforms and gameplay.

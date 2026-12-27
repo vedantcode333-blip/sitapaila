@@ -111,6 +111,7 @@ scene.add(motorcycle);
 let useMotorcycle = false;
 const keys: Record<string, boolean> = {};
 window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true; if (e.key.toLowerCase() === "r") { carSpeed = 0; carYaw = 0; if (physics) { physics.carBody.setTranslation({ x: 0, y: 5, z: 0 }, true); physics.carBody.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
+  if (e.key.toLowerCase() === "p") { rainEnabled = !rainEnabled; rain.visible = rainEnabled; }
   if (e.key.toLowerCase() === "m") {
     useMotorcycle = !useMotorcycle;
     car.visible = !useMotorcycle;
@@ -143,6 +144,16 @@ window.addEventListener("resize", () => {
 const clock = new THREE.Clock();
 let dayTime = 0.25; // 0..1
 let started = false;
+let rainEnabled = false;
+const rainCount = 2000;
+const rainGeo = new THREE.BufferGeometry();
+const rainPos = new Float32Array(rainCount * 3);
+for (let i = 0; i < rainCount; i++) { rainPos[i*3] = (Math.random()-0.5)*200; rainPos[i*3+1] = Math.random()*100; rainPos[i*3+2] = (Math.random()-0.5)*200; }
+rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
+const rainMat = new THREE.PointsMaterial({ color: 0xaaccff, size: 0.4 });
+const rain = new THREE.Points(rainGeo, rainMat);
+rain.visible = false;
+scene.add(rain);
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -154,6 +165,13 @@ function animate() {
   const sky = new THREE.Color().lerpColors(new THREE.Color(0x05051a), new THREE.Color(0x87aecd), Math.max(0, Math.sin(sunAngle)));
   scene.background = sky;
   scene.fog = new THREE.Fog(sky, 200, 2500);
+  if (rainEnabled) {
+    for (let i = 0; i < rainCount; i++) {
+      rainPos[i * 3 + 1] -= 60 * dt;
+      if (rainPos[i * 3 + 1] < 0) rainPos[i * 3 + 1] = 100;
+    }
+    rainGeo.attributes.position.needsUpdate = true;
+  }
   if (physics) {
     physics.step(dt);
     const body = physics.carBody;
