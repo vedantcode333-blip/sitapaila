@@ -32,7 +32,7 @@ Ordered by value. Check off as completed.
 - [x] 17. Chunk streaming and LOD for large areas.
 - [x] 18. Multiplayer rooms, server validation, and interpolation.
 - [x] 19. Water bodies and rivers from OSM.
-- [ ] 20. Traffic lights and AI pathfinding.
+- [x] 20. Traffic lights and AI pathfinding.
 - [ ] 21. Vehicle damage and repair.
 - [ ] 22. Day/night lighting with shadows and headlights.
 - [ ] 23. Sound effects for collisions and environment.

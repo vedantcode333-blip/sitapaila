@@ -62,6 +62,7 @@ let navLine: THREE.Line | null = null;
 let navDestIndex = 0;
 let landmarkList: any[] = [];
 const clouds: THREE.Mesh[] = [];
+const trafficLights: THREE.Mesh[] = [];
 const cloudGeo = new THREE.PlaneGeometry(80, 40);
 const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
 for (let i = 0; i < 12; i++) {
@@ -103,9 +104,21 @@ async function load() {
   scene.add(rg);
   scene.add(buildRoadMarkings(roadsRes.roads, terrain));
   buildStreetlights(roadsRes.roads, terrain, scene);
-  traffic = new TrafficManager(scene, terrain, roadsRes.roads);
+  for (let i = 0; i < 10; i++) {
+    const r = roadsRes.roads[Math.floor(Math.random() * roadsRes.roads.length)];
+    const pt = r.coords[Math.floor(Math.random() * r.coords.length)];
+    const x = pt[0], z = pt[1];
+    const y = terrain.heightAt(x, z);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 6, 6), new THREE.MeshStandardMaterial({ color: 0x333333 }));
+    const light = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 8), new THREE.MeshStandardMaterial({ color: 0xff0000, emissive: 0x330000 }));
+    pole.position.set(x, y + 3, z);
+    light.position.set(x, y + 6.5, z);
+    scene.add(pole); scene.add(light);
+    trafficLights.push(light);
+  }
   navigator = new Navigator();
   navigator.build(roadsRes.roads);
+  traffic = new TrafficManager(scene, terrain, roadsRes.roads, navigator);
   minimap = new Minimap(roadsRes.roads, { minX: demMeta.minX, maxX: demMeta.maxX, minZ: demMeta.minZ, maxZ: demMeta.maxZ }, lmRes.landmarks.map((l: any) => ({ name: l.name, x: l.x, z: l.z })));
   buildLandmarks(lmRes.landmarks, terrain, scene);
 
@@ -273,6 +286,12 @@ function animate() {
   audio.update(inCar ? carSpeed : 0);
   if (traffic) traffic.update(dt);
   for (const c of clouds) { c.position.x += 5 * dt; if (c.position.x > 1500) c.position.x = -1500; }
+  for (let i = 0; i < trafficLights.length; i++) {
+    const mat = (trafficLights[i].material as THREE.MeshStandardMaterial);
+    const green = Math.floor(dayTime * 2 + i) % 2 === 0;
+    if (green) { mat.color.set(0x00ff00); mat.emissive.set(0x003300); }
+    else { mat.color.set(0xff0000); mat.emissive.set(0x330000); }
+  }
   renderer.render(scene, camera);
 }
 const menuEl = document.getElementById("menu");
