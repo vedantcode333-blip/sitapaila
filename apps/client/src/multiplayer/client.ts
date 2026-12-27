@@ -19,7 +19,7 @@ export class MultiplayerClient {
     const url = `${window.location.protocol}//${window.location.hostname}:3001`;
     this.socket = io(url, { reconnection: true, timeout: 5000 });
     this.socket.on("connect", () => {
-      this.socket.emit("hello", this.clientId);
+      this.socket.emit("hello", this.clientId, "world");
     });
     this.socket.on("spawn", (p: { x: number; y: number; z: number; yaw: number }) => {
       if (this.onSpawn) this.onSpawn(p);

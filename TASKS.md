@@ -17,5 +17,5 @@ Ordered by value. Check off as completed.
 
 ## Phase D: Quality
 - [x] 8. Automated tests for geospatial transforms and gameplay.
-- [ ] 9. Multiplayer server validation and rooms.
+- [x] 9. Multiplayer server validation and rooms.
 EOF
