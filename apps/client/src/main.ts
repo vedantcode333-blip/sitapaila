@@ -11,6 +11,7 @@ import { buildVegetation } from "./vegetation/vegetation";
 import { buildStreetlights } from "./props/props";
 import { AudioEngine } from "./audio/audio";
 import { TrafficManager } from "./traffic/traffic";
+import { buildWater } from "./water/water";
 import { Navigator } from "./navigation/navigation";
 import { MultiplayerClient } from "./multiplayer/client";
 
@@ -114,6 +115,7 @@ async function load() {
 
   landmarkList = lmRes.landmarks;
   const vegRes = await fetch("data/vegetation.json").then((r) => r.json());
+  fetch("data/water.json").then((r) => r.json()).then((wRes) => buildWater(wRes.water, terrain as any, scene)).catch(() => {});
   buildVegetation(vegRes.vegetation, terrain, scene);
 
   hud.textContent = "Sitapaila loaded. Roads:" + roadsRes.roads.length + " Buildings:" + bldRes.buildings.length + " | WASD drive, R reset";
