@@ -380,7 +380,7 @@ const rain = new THREE.Points(rainGeo, rainMat);
 rain.visible = false;
 scene.add(rain);
 function animate() {
-  // requestAnimationFrame(animate);
+    // requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   if (!started) { renderer.render(scene, camera); return; }
   dayTime = (dayTime + dt / 120) % 1;
@@ -444,8 +444,10 @@ function animate() {
         camera.lookAt(car.position.clone().add(forward.multiplyScalar(20)).add(new THREE.Vector3(0, 1.2, 0)));
         controls.target.copy(car.position);
       } else {
-        camera.position.lerp(new THREE.Vector3(car.position.x + 18, car.position.y + 10, car.position.z + 18), 0.08);
-        controls.target.lerp(car.position, 0.2);
+        controls.enabled = false;
+        camera.position.set(car.position.x + 18, car.position.y + 12, car.position.z + 18);
+        camera.lookAt(car.position);
+        controls.target.copy(car.position);
       }
     } else {
       // on foot
@@ -459,8 +461,10 @@ function animate() {
       const terrainH = terrain ? terrain.heightAt(player.position.x, player.position.z) : player.position.y;
       player.position.y = terrainH + 1;
       hud.textContent = "On foot | Fuel: " + fuel.toFixed(0) + "% | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | F enter (near car)";
-      camera.position.lerp(new THREE.Vector3(player.position.x + 8, player.position.y + 6, player.position.z + 8), 0.1);
-      controls.target.lerp(player.position, 0.2);
+      controls.enabled = false;
+      camera.position.set(player.position.x + 8, player.position.y + 6, player.position.z + 8);
+      camera.lookAt(player.position);
+      controls.target.copy(player.position);
     }
     controls.update();
   }
