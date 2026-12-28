@@ -177,6 +177,10 @@ function applyState(s: any) {
     const body = useMotorcycle ? physics.motorcycleBody : physics.carBody;
     body.setTranslation({ x: s.x, y: s.y, z: s.z }, true);
     body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    // keep the parked vehicle from staying behind and teleporting the player later
+    const other = useMotorcycle ? physics.carBody : physics.motorcycleBody;
+    other.setTranslation({ x: s.x, y: s.y, z: s.z }, true);
+    other.setLinvel({ x: 0, y: 0, z: 0 }, true);
   }
   car.position.set(s.x, s.y, s.z);
   carYaw = s.yaw ?? 0;
@@ -187,9 +191,48 @@ function applyState(s: any) {
   useMotorcycle = !!s.useMotorcycle;
   inCar = s.inCar ?? true;
   car.visible = !useMotorcycle;
-  if (typeof motorcycle !== "undefined") motorcycle.visible = useMotorcycle && inCar;
-  if (typeof player !== "undefined") player.visible = !inCar;
-  cameraSnapped = false;
+  motorcycle.position.copy(car.position);
+  motorcycle.quaternion.copy(car.quaternion);
+  motorcycle.visible = useMotorcycle && inCar;
+  player.visible = !inCar;
+  snapCameraBehindVehicle();
+}
+
+/** Put the chase camera right behind the vehicle at once. Stops a black or far view after a teleport or switch. */
+function snapCameraBehindVehicle() {
+  const fx = -Math.sin(carYaw), fz = -Math.cos(carYaw);
+  camera.position.set(
+    car.position.x - fx * CAM_DIST,
+    car.position.y + CAM_HEIGHT,
+    car.position.z - fz * CAM_DIST,
+  );
+  const ground = terrain ? terrain.heightAt(camera.position.x, camera.position.z) + 0.8 : -Infinity;
+  if (camera.position.y < ground) camera.position.y = ground;
+  const aimX = car.position.x + fx * 2.2;
+  const aimZ = car.position.z + fz * 2.2;
+  camera.lookAt(aimX, car.position.y + 1.1, aimZ);
+  controls.target.set(aimX, car.position.y + 1.1, aimZ);
+  cameraSnapped = true;
+}
+
+/** Move the rider to the other vehicle in place, keep the heading, and reset the camera. */
+function switchVehicle(toMotorcycle: boolean) {
+  if (toMotorcycle === useMotorcycle) return;
+  useMotorcycle = toMotorcycle;
+  carSpeed = 0;
+  if (physics) {
+    const body = toMotorcycle ? physics.motorcycleBody : physics.carBody;
+    const y = (terrain ? terrain.heightAt(car.position.x, car.position.z) : car.position.y) + (toMotorcycle ? MOTO_OFFSET : CAR_OFFSET);
+    body.setTranslation({ x: car.position.x, y, z: car.position.z }, true);
+    body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    body.setRotation({ x: 0, y: Math.sin(carYaw / 2), z: 0, w: Math.cos(carYaw / 2) }, true);
+  }
+  car.position.y = (terrain ? terrain.heightAt(car.position.x, car.position.z) : car.position.y) + (toMotorcycle ? MOTO_OFFSET : CAR_OFFSET);
+  car.visible = !toMotorcycle;
+  motorcycle.position.copy(car.position);
+  motorcycle.quaternion.copy(car.quaternion);
+  motorcycle.visible = toMotorcycle && inCar;
+  snapCameraBehindVehicle();
 }
 function saveState() {
   const state = {
@@ -208,6 +251,26 @@ function loadState() {
   } catch {}
 }
 const trafficLights: THREE.Mesh[] = [];
+
+/** Playable area: 3 km around Sitapaila (world origin). */
+const SITAPAILA_RADIUS = 3000;
+function insideSitapaila(x: number, z: number): boolean {
+  return x * x + z * z <= SITAPAILA_RADIUS * SITAPAILA_RADIUS;
+}
+/** Keep only the road points inside the radius, so no road runs out of the map. */
+function clipRoads(roads: any[]): any[] {
+  const out: any[] = [];
+  for (const r of roads) {
+    if (!Array.isArray(r.coords)) continue;
+    const coords = r.coords.filter((c: [number, number]) => Array.isArray(c) && insideSitapaila(c[0], c[1]));
+    if (coords.length < 2) continue;
+    out.push({ ...r, coords });
+  }
+  return out;
+}
+function clipAreas(areas: any[]): any[] {
+  return areas.filter((a) => Array.isArray(a.coords) && a.coords.some((c: [number, number]) => insideSitapaila(c[0], c[1])));
+}
 
 async function load() {
   hud.textContent = t("loading");
@@ -228,9 +291,13 @@ async function load() {
   const [demMeta, roadsRes, bldRes, lmRes, hmBuf] = loaded;
   const heights = new Float32Array(hmBuf);
   terrain = new Terrain(demMeta, heights);
-  terrain.applyUrbanTint(bldRes.buildings);
+  // Only Sitapaila: 3 km around the world origin.
+  const roads = clipRoads(roadsRes.roads);
+  const buildings = clipAreas(bldRes.buildings);
+  const landmarks = lmRes.landmarks.filter((l: any) => insideSitapaila(l.x, l.z));
+  terrain.applyUrbanTint(buildings);
   scene.add(terrain.mesh);
-  spawnPoint = pickSpawnPoint(roadsRes.roads, bldRes.buildings);
+  spawnPoint = pickSpawnPoint(roads, buildings);
   physics = await createPhysics(terrain, spawnPoint);
   mp = new MultiplayerClient(scene, (p) => {
     if (p.x === 0 && p.z === 0) return; // server default before the first save
@@ -296,35 +363,39 @@ async function load() {
     }
   });
 
-  roadsData = roadsRes;
-  const rg = buildRoads(roadsRes.roads, terrain);
+  roadsData = { ...roadsRes, roads };
+  const rg = buildRoads(roads, terrain);
   roadsGroup = rg;
   scene.add(rg);
-  scene.add(buildRoadMarkings(roadsRes.roads, terrain));
-  const sl = buildStreetlights(roadsRes.roads, terrain, scene);
+  scene.add(buildRoadMarkings(roads, terrain));
+  const sl = buildStreetlights(roads, terrain, scene);
   streetLamps = sl.lamps;
   navigator = new Navigator();
-  navigator.build(roadsRes.roads);
-  const drivableRoads = roadsRes.roads.filter((r: any) => DRIVABLE_HIGHWAYS.has(r.highway));
+  navigator.build(roads);
+  const drivableRoads = roads.filter((r: any) => DRIVABLE_HIGHWAYS.has(r.highway));
   traffic = new TrafficManager(scene, terrain, drivableRoads, navigator);
-  pedestrians = new PedestrianManager(scene, terrain, roadsRes.roads);
-  minimap = new Minimap(drivableRoads, { minX: demMeta.minX, maxX: demMeta.maxX, minZ: demMeta.minZ, maxZ: demMeta.maxZ }, lmRes.landmarks.map((l: any) => ({ name: l.name, x: l.x, z: l.z })));
-  buildLandmarks(lmRes.landmarks, terrain, scene);
+  pedestrians = new PedestrianManager(scene, terrain, roads);
+  const minimapBounds = {
+    minX: Math.max(demMeta.minX, -SITAPAILA_RADIUS), maxX: Math.min(demMeta.maxX, SITAPAILA_RADIUS),
+    minZ: Math.max(demMeta.minZ, -SITAPAILA_RADIUS), maxZ: Math.min(demMeta.maxZ, SITAPAILA_RADIUS),
+  };
+  minimap = new Minimap(drivableRoads, minimapBounds, landmarks.map((l: any) => ({ name: l.name, x: l.x, z: l.z })));
+  buildLandmarks(landmarks, terrain, scene);
 
-  const bg = buildBuildings(bldRes.buildings, terrain);
+  const bg = buildBuildings(buildings, terrain);
   buildingsGroup = bg;
   scene.add(bg);
 
-  landmarkList = lmRes.landmarks;
+  landmarkList = landmarks;
   const vegRes = await fetch("data/vegetation.json").then((r) => r.json());
-  fetch("data/water.json").then((r) => r.json()).then((wRes) => buildWater(wRes.water, terrain as any, scene)).catch(() => {});
-  buildVegetation(vegRes.vegetation, terrain, scene);
+  fetch("data/water.json").then((r) => r.json()).then((wRes) => buildWater(clipAreas(wRes.water), terrain as any, scene)).catch(() => {});
+  buildVegetation(clipAreas(vegRes.vegetation), terrain, scene);
 
   fetch("mods/mod.json").then((r) => r.json()).then((mod) => {
     if (mod.carColor) car.traverse((o: any) => { if (o.isMesh && o.material) o.material.color?.set(mod.carColor); });
     if (mod.maxSpeedBase) maxSpeedBase = mod.maxSpeedBase;
   }).catch(() => {});
-  hud.textContent = "Sitapaila loaded. Roads:" + roadsRes.roads.length + " Buildings:" + bldRes.buildings.length + " | WASD drive, R reset";
+  hud.textContent = "Sitapaila loaded (3 km). Roads:" + roads.length + " Buildings:" + buildings.length + " | WASD drive, R reset";
 }
 
 window.addEventListener("beforeunload", saveState);
@@ -359,9 +430,15 @@ const keys: Record<string, boolean> = {};
 window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   if (e.key.toLowerCase() === "r") {
       carSpeed = 0; carYaw = spawnPoint.yaw; damage = 0;
       const ry = terrain ? terrain.heightAt(spawnPoint.x, spawnPoint.z) + (useMotorcycle ? MOTO_OFFSET : CAR_OFFSET) : 5;
-      if (physics) { const body = useMotorcycle ? physics.motorcycleBody : physics.carBody; body.setTranslation({ x: spawnPoint.x, y: ry, z: spawnPoint.z }, true); body.setLinvel({ x: 0, y: 0, z: 0 }, true); }
+      if (physics) {
+        for (const body of [physics.carBody, physics.motorcycleBody]) {
+          body.setTranslation({ x: spawnPoint.x, y: ry, z: spawnPoint.z }, true);
+          body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        }
+      }
       car.position.set(spawnPoint.x, ry, spawnPoint.z);
-      cameraSnapped = false;
+      motorcycle.position.copy(car.position);
+      snapCameraBehindVehicle();
     }
   if (e.key.toLowerCase() === "p") { rainEnabled = !rainEnabled; rain.visible = rainEnabled; }
   if (e.key.toLowerCase() === "h") { damage = 0; }
@@ -421,9 +498,7 @@ window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   
     }
   }
   if (e.key.toLowerCase() === "m") {
-    useMotorcycle = !useMotorcycle;
-    car.visible = !useMotorcycle;
-    motorcycle.visible = useMotorcycle && inCar;
+    switchVehicle(!useMotorcycle);
   }
   if (e.key.toLowerCase() === "f") {
     if (inCar) {
@@ -521,12 +596,11 @@ function animate() {
     if (inCar) {
       const maxSpeed = maxSpeedBase;
       const grip = rainEnabled ? 0.6 : 1;
-      fuel = Math.max(0, fuel - Math.abs(carSpeed) * 0.01 * dt * 60);
-    if (fuel <= 0) { carSpeed = 0; }
-    if (landmarkList.length) {
-      const st = landmarkList[0];
-      const dd = Math.hypot(st.x - car.position.x, st.z - car.position.z);
-      if (dd < 15) fuel = 100;
+      // about three minutes per tank at full speed
+      fuel = Math.max(0, fuel - (0.05 + Math.abs(carSpeed) * 0.012) * dt);
+    // refuel at any landmark
+    for (const lm of landmarkList) {
+      if (Math.abs(lm.x - car.position.x) < 40 && Math.abs(lm.z - car.position.z) < 40) { fuel = 100; break; }
     }
     if (keys["w"] && fuel > 0) carSpeed = Math.min(maxSpeed * grip, carSpeed + 20 * grip * dt);
       else if (keys["s"]) carSpeed = Math.max(-maxSpeed / 2 * grip, carSpeed - 30 * grip * dt);
@@ -660,8 +734,8 @@ const playBtn = document.getElementById("playBtn");
 const carBtn = document.getElementById("carBtn");
 const motoBtn = document.getElementById("motoBtn");
 if (playBtn) playBtn.addEventListener("click", () => { started = true; if (menuEl) menuEl.style.display = "none"; audio.start(); });
-if (carBtn) carBtn.addEventListener("click", () => { useMotorcycle = false; car.visible = true; motorcycle.visible = inCar; });
-if (motoBtn) motoBtn.addEventListener("click", () => { useMotorcycle = true; car.visible = false; motorcycle.visible = inCar; });
+if (carBtn) carBtn.addEventListener("click", () => switchVehicle(false));
+if (motoBtn) motoBtn.addEventListener("click", () => switchVehicle(true));
 
 const touchEl = document.getElementById("touch");
 const touch2El = document.getElementById("touch2");
