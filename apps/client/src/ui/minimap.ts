@@ -69,9 +69,10 @@ export class Minimap {
     const worldSpan = Math.max(this.bounds.maxX - this.bounds.minX, this.bounds.maxZ - this.bounds.minZ);
     const scale = (this.zoom * size) / worldSpan; // pixels per metre
     const halfX = size / (2 * scale);
+    // +x is east and +z is north, so screen y must flip for a normal map view
     const toMap = (x: number, z: number) => ({
       mx: size / 2 + (x - playerX) * scale,
-      my: size / 2 + (z - playerZ) * scale,
+      my: size / 2 - (z - playerZ) * scale,
     });
     ctx.clearRect(0, 0, size, size);
     ctx.lineCap = "round";
@@ -128,9 +129,9 @@ export class Minimap {
     const pp = toMap(playerX, playerZ);
     const fx = -Math.sin(playerYaw), fz = -Math.cos(playerYaw);
     const rx = -fz, rz = fx;
-    const tip = { x: pp.mx + fx * 9, y: pp.my + fz * 9 };
-    const left = { x: pp.mx - fx * 5 + rx * 5, y: pp.my - fz * 5 + rz * 5 };
-    const right = { x: pp.mx - fx * 5 - rx * 5, y: pp.my - fz * 5 - rz * 5 };
+    const tip = { x: pp.mx + fx * 9, y: pp.my - fz * 9 };
+    const left = { x: pp.mx - fx * 5 + rx * 5, y: pp.my + fz * 5 - rz * 5 };
+    const right = { x: pp.mx - fx * 5 - rx * 5, y: pp.my + fz * 5 + rz * 5 };
     ctx.beginPath();
     ctx.moveTo(tip.x, tip.y);
     ctx.lineTo(left.x, left.y);

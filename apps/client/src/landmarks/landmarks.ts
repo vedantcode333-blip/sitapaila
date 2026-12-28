@@ -1,14 +1,13 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Terrain } from "../terrain/terrain";
+import { buildBuddhaPark, buildSwayambhuStupa } from "./sites";
 
 export interface LandmarkData { name: string; type: string; x: number; z: number; lat: number; lon: number; }
 
-// Model files are scale-accurate (meters) glTF assets in /assets/landmarks.
-// Sources and dimensions: /data/landmark_models.json
+// Models are scale-accurate (meters) glTF assets in /assets/landmarks.
+// The two big sites are built from code in ./sites so they are always visible.
 const MODEL_FILES: Record<string, string> = {
-  temple: "swayambhunath.glb",
-  park: "buddha_park.glb",
   monastery: "white_gumba.glb",
   colony: "padma_colony.glb",
 };
@@ -20,8 +19,16 @@ export function buildLandmarks(list: LandmarkData[], terrain: Terrain, scene: TH
   const brick = texLoader.load("/assets/textures/brick.jpg");
   stone.wrapS = stone.wrapT = THREE.RepeatWrapping;
   brick.wrapS = brick.wrapT = THREE.RepeatWrapping;
-  const texFor: Record<string, THREE.Texture> = { temple: stone, monastery: stone, colony: brick, park: stone };
+  const texFor: Record<string, THREE.Texture> = { monastery: stone, colony: brick };
   for (const lm of list) {
+    if (lm.type === "temple") {
+      buildSwayambhuStupa(lm.x, lm.z, terrain, scene);
+      continue;
+    }
+    if (lm.type === "park") {
+      buildBuddhaPark(lm.x, lm.z, terrain, scene);
+      continue;
+    }
     const file = MODEL_FILES[lm.type];
     if (!file) continue;
     const y = terrain.heightAt(lm.x, lm.z);

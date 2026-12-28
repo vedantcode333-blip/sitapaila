@@ -20,7 +20,6 @@ import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { t, setLang, lang } from "./i18n/i18n";
-import { VRButton } from "three/examples/jsm/webxr/VRButton.js";
 import { PedestrianManager } from "./pedestrians/pedestrians";
 import { buildWater } from "./water/water";
 import { Navigator } from "./navigation/navigation";
@@ -38,25 +37,11 @@ const isMobile = /Mobi|Android|iPhone|iPad/i.test(window.navigator.userAgent) ||
 renderer.shadowMap.enabled = !isMobile;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
-renderer.xr.enabled = true;
 app.appendChild(renderer.domElement);
 renderer.domElement.setAttribute("role", "img");
 renderer.domElement.setAttribute("aria-label", "Sitapaila 3D open world game view");
 hud.setAttribute("role", "status");
 hud.setAttribute("aria-live", "polite");
-document.body.appendChild(VRButton.createButton(renderer));
-const vrBtn = document.body.lastElementChild as HTMLElement | null;
-if (vrBtn) {
-  vrBtn.style.bottom = "10px";
-  vrBtn.style.left = "50%";
-  vrBtn.style.transform = "translateX(-50%)";
-  vrBtn.style.width = "auto";
-  vrBtn.style.height = "auto";
-  vrBtn.style.font = "600 11px system-ui, sans-serif";
-  vrBtn.style.padding = "5px 10px";
-  vrBtn.style.opacity = "0.75";
-  vrBtn.style.borderRadius = "8px";
-}
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87aecd);
@@ -135,7 +120,7 @@ let missionIndex = 0;
 let missionTimer = 60;
 let missionScore = 0;
 let fuel = 100;
-let maxSpeedBase = 40;
+let maxSpeedBase = 13.9;
 let damage = 0;
 let firstPerson = false;
 let photoMode = false;
@@ -336,8 +321,20 @@ async function load() {
   terrain = new Terrain(demMeta, heights);
   // Only Sitapaila: 3 km around the world origin.
   const roads = clipRoads(roadsRes.roads);
-  const buildings = clipAreas(bldRes.buildings);
   const landmarks = lmRes.landmarks.filter((l: any) => insideSitapaila(l.x, l.z));
+  // keep the landmark grounds free of houses so the stupa and the park are visible
+  const SITE_CLEARANCE: Record<string, number> = { temple: 62, park: 105, monastery: 62, colony: 48 };
+  const buildings = clipAreas(bldRes.buildings).filter((b: any) => {
+    let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
+    for (const c of b.coords) {
+      if (c[0] < minx) minx = c[0];
+      if (c[0] > maxx) maxx = c[0];
+      if (c[1] < minz) minz = c[1];
+      if (c[1] > maxz) maxz = c[1];
+    }
+    const cx = (minx + maxx) / 2, cz = (minz + maxz) / 2;
+    return !landmarks.some((lm: any) => Math.hypot(lm.x - cx, lm.z - cz) < (SITE_CLEARANCE[lm.type] ?? 45));
+  });
   terrain.applyUrbanTint(buildings);
   scene.add(terrain.mesh);
   spawnPoint = pickSpawnPoint(roads, buildings);
@@ -590,8 +587,13 @@ const camAim = new THREE.Vector3();
 function updateChaseCamera(dt: number, focus: THREE.Vector3, yaw: number) {
   controls.enabled = false;
   camGoal.set(focus.x + Math.sin(yaw) * CAM_DIST, focus.y + CAM_HEIGHT, focus.z + Math.cos(yaw) * CAM_DIST);
-  const groundGoal = terrain ? terrain.heightAt(camGoal.x, camGoal.z) + 0.8 : -Infinity;
+  const groundGoal = terrain ? terrain.heightAt(camGoal.x, camGoal.z) + 1.4 : -Infinity;
   if (camGoal.y < groundGoal) camGoal.y = groundGoal;
+  // on a slope the ground between the camera and the car can hide the view: lift the camera
+  if (terrain) {
+    const mid = terrain.heightAt((focus.x + camGoal.x) / 2, (focus.z + camGoal.z) / 2) + 2.4;
+    if (camGoal.y < mid) camGoal.y = mid;
+  }
   if (!cameraSnapped) {
     camera.position.copy(camGoal);
     cameraSnapped = true;
@@ -662,11 +664,13 @@ function animate() {
     for (const lm of landmarkList) {
       if (Math.abs(lm.x - car.position.x) < 40 && Math.abs(lm.z - car.position.z) < 40) { fuel = 100; break; }
     }
-    if (keys["w"] && fuel > 0) carSpeed = Math.min(maxSpeed * grip, carSpeed + 20 * grip * dt);
-      else if (keys["s"]) carSpeed = Math.max(-maxSpeed / 2 * grip, carSpeed - 30 * grip * dt);
-      else carSpeed *= 0.95;
+    // calm town driving: about 4 s from 0 to 50 km/h, and steering that scales with speed
+    if (keys["w"] && fuel > 0) carSpeed = Math.min(maxSpeed * grip, carSpeed + 6.5 * grip * dt);
+      else if (keys["s"]) carSpeed = Math.max(-maxSpeed * 0.4 * grip, carSpeed - 11 * grip * dt);
+      else carSpeed *= Math.exp(-dt * 2.4);
       const steer = (keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0);
-      carYaw += steer * 2.5 * dt * (Math.abs(carSpeed) / maxSpeed + 0.3);
+      const steerGrip = Math.min(1, Math.abs(carSpeed) / 7);
+      carYaw += steer * 1.45 * dt * steerGrip * (carSpeed < 0 ? -1 : 1);
       body.setRotation({ x: 0, y: Math.sin(carYaw / 2), z: 0, w: Math.cos(carYaw / 2) }, true);
       const fx = -Math.sin(carYaw);
       const fz = -Math.cos(carYaw);

@@ -123,7 +123,7 @@ export class MapPanel {
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) this.drag.moved = true;
       if (!this.drag.moved) return;
       this.center.x = this.drag.cx - dx / this.scale;
-      this.center.z = this.drag.cz - dy / this.scale;
+      this.center.z = this.drag.cz + dy / this.scale;
       this.renderBackground();
     });
     this.canvas.addEventListener("pointerup", (e) => {
@@ -196,10 +196,10 @@ export class MapPanel {
   }
 
   private screenToWorld(sx: number, sy: number): { x: number; z: number } {
-    return { x: this.center.x + (sx - this.size / 2) / this.scale, z: this.center.z + (sy - this.size / 2) / this.scale };
+    return { x: this.center.x + (sx - this.size / 2) / this.scale, z: this.center.z - (sy - this.size / 2) / this.scale };
   }
   private toScreen(x: number, z: number): { sx: number; sy: number } {
-    return { sx: this.size / 2 + (x - this.center.x) * this.scale, sy: this.size / 2 + (z - this.center.z) * this.scale };
+    return { sx: this.size / 2 + (x - this.center.x) * this.scale, sy: this.size / 2 - (z - this.center.z) * this.scale };
   }
 
   private renderBackground(): void {
@@ -252,8 +252,9 @@ export class MapPanel {
       }
     }
 
-    // landmark dots and names
-    for (const lm of this.opts.landmarks) {
+    // landmark dots and names (labels alternate above and below to avoid a pile-up)
+    for (let li = 0; li < this.opts.landmarks.length; li++) {
+      const lm = this.opts.landmarks[li];
       const p = this.toScreen(lm.x, lm.z);
       if (p.sx < -40 || p.sy < -20 || p.sx > this.size + 40 || p.sy > this.size + 20) continue;
       g.beginPath();
@@ -266,11 +267,12 @@ export class MapPanel {
       g.font = "600 12px system-ui, sans-serif";
       g.textAlign = "left";
       g.textBaseline = "middle";
+      const ly = p.sy + (li % 2 === 0 ? -12 : 14);
       g.lineWidth = 3;
       g.strokeStyle = "rgba(0,0,0,0.85)";
-      g.strokeText(lm.name, p.sx + 8, p.sy);
+      g.strokeText(lm.name, p.sx + 9, ly);
       g.fillStyle = "#ffe9b0";
-      g.fillText(lm.name, p.sx + 8, p.sy);
+      g.fillText(lm.name, p.sx + 9, ly);
     }
 
     // scale bar (100 m)
@@ -364,9 +366,9 @@ export class MapPanel {
     const fx = -Math.sin(pl.yaw), fz = -Math.cos(pl.yaw);
     const rx = -fz, rz = fx;
     g.beginPath();
-    g.moveTo(p.sx + fx * 10, p.sy + fz * 10);
-    g.lineTo(p.sx - fx * 6 + rx * 6, p.sy - fz * 6 + rz * 6);
-    g.lineTo(p.sx - fx * 6 - rx * 6, p.sy - fz * 6 - rz * 6);
+    g.moveTo(p.sx + fx * 10, p.sy - fz * 10);
+    g.lineTo(p.sx - fx * 6 + rx * 6, p.sy + fz * 6 - rz * 6);
+    g.lineTo(p.sx - fx * 6 - rx * 6, p.sy + fz * 6 + rz * 6);
     g.closePath();
     g.fillStyle = "#ff4d4d";
     g.fill();
