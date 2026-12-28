@@ -7,6 +7,7 @@ import { buildBuildings } from "./buildings/buildings";
 import { buildLandmarks } from "./landmarks/landmarks";
 import { createPhysics, PhysicsWorld } from "./physics/physics";
 import { Minimap } from "./ui/minimap";
+import { MapPanel } from "./ui/mapPanel";
 import { buildVegetation } from "./vegetation/vegetation";
 import { buildStreetlights } from "./props/props";
 import { AudioEngine } from "./audio/audio";
@@ -103,6 +104,8 @@ composer.addPass(new OutputPass());
 let terrain: Terrain | null = null;
 let physics: PhysicsWorld | null = null;
 let minimap: Minimap | null = null;
+let mapPanel: MapPanel | null = null;
+let mapOpen = false;
 let mp: MultiplayerClient | null = null;
 let buildingsGroup: THREE.Group | null = null;
 let roadsGroup: THREE.Group | null = null;
@@ -272,6 +275,46 @@ function clipAreas(areas: any[]): any[] {
   return areas.filter((a) => Array.isArray(a.coords) && a.coords.some((c: [number, number]) => insideSitapaila(c[0], c[1])));
 }
 
+/** "buddha_park" -> "Buddha Park" for map labels. */
+function prettyName(n: string): string {
+  return String(n || "").replace(/_/g, " ").replace(/\b[a-z]/g, (c) => c.toUpperCase());
+}
+
+/** Start the game at a road point picked on the map. */
+function teleportTo(x: number, z: number, yaw: number) {
+  const offsetY = useMotorcycle ? MOTO_OFFSET : CAR_OFFSET;
+  const y = (terrain ? terrain.heightAt(x, z) : 0) + offsetY;
+  carYaw = yaw;
+  carSpeed = 0;
+  car.position.set(x, y, z);
+  car.quaternion.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
+  motorcycle.position.copy(car.position);
+  motorcycle.quaternion.copy(car.quaternion);
+  if (physics) {
+    for (const body of [physics.carBody, physics.motorcycleBody]) {
+      body.setTranslation({ x, y, z }, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      body.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
+    }
+  }
+  snapCameraBehindVehicle();
+  if (minimap) minimap.update(x, z, yaw);
+}
+
+/** Draw a road route from the vehicle to a place picked on the map. */
+function navigateTo(x: number, z: number) {
+  if (!navigator) return;
+  const path = navigator.route(car.position.x, car.position.z, x, z);
+  if (navLine) { scene.remove(navLine); navLine.geometry.dispose(); navLine = null; }
+  navRoute = path;
+  if (minimap) minimap.setRoute(path);
+  if (!path.length) { navPrompt = ""; hud.textContent = "No road route to that place."; return; }
+  const pts = path.map((p: any) => new THREE.Vector3(p.x, (terrain ? terrain.heightAt(p.x, p.z) : 0) + 0.5, p.z));
+  const geo = new THREE.BufferGeometry().setFromPoints(pts);
+  navLine = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x00ff00 }));
+  scene.add(navLine);
+}
+
 async function load() {
   hud.textContent = t("loading");
   let loaded;
@@ -379,7 +422,29 @@ async function load() {
     minX: Math.max(demMeta.minX, -SITAPAILA_RADIUS), maxX: Math.min(demMeta.maxX, SITAPAILA_RADIUS),
     minZ: Math.max(demMeta.minZ, -SITAPAILA_RADIUS), maxZ: Math.min(demMeta.maxZ, SITAPAILA_RADIUS),
   };
-  minimap = new Minimap(drivableRoads, minimapBounds, landmarks.map((l: any) => ({ name: l.name, x: l.x, z: l.z })));
+  const mapLandmarks = landmarks.map((l: any) => ({ name: prettyName(l.name), x: l.x, z: l.z }));
+  minimap = new Minimap(drivableRoads, minimapBounds, mapLandmarks, { onOpen: () => mapPanel?.open() });
+  mapPanel = new MapPanel({
+    // only roads that have asphalt in the 3D world can be picked
+    roads: drivableRoads.map((r: any) => ({ coords: r.coords, highway: r.highway, name: r.name })),
+    landmarks: mapLandmarks,
+    bounds: minimapBounds,
+    player: () => ({ x: car.position.x, z: car.position.z, yaw: carYaw }),
+    onStart: (x: number, z: number, yaw: number) => {
+      teleportTo(x, z, yaw);
+      if (!started) {
+        started = true;
+        if (menuEl) menuEl.style.display = "none";
+        audio.start();
+      }
+    },
+    onRoute: (x: number, z: number) => navigateTo(x, z),
+    onOpenChange: (open: boolean) => {
+      mapOpen = open;
+      for (const k of Object.keys(keys)) keys[k] = false;
+      if (!open) cameraSnapped = false;
+    },
+  });
   buildLandmarks(landmarks, terrain, scene);
 
   const bg = buildBuildings(buildings, terrain);
@@ -427,7 +492,11 @@ motorcycle.visible = false;
 scene.add(motorcycle);
 let useMotorcycle = false;
 const keys: Record<string, boolean> = {};
-window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   if (e.key.toLowerCase() === "r") {
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && mapOpen) { mapPanel?.close(); return; }
+  if (e.key.toLowerCase() === "g" && !e.repeat) { mapPanel?.toggle(); return; }
+  if (mapOpen) return;
+  keys[e.key.toLowerCase()] = true;   if (e.key.toLowerCase() === "r") {
       carSpeed = 0; carYaw = spawnPoint.yaw; damage = 0;
       const ry = terrain ? terrain.heightAt(spawnPoint.x, spawnPoint.z) + (useMotorcycle ? MOTO_OFFSET : CAR_OFFSET) : 5;
       if (physics) {
@@ -482,19 +551,10 @@ window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   
     missionScore = 0;
   }
   if (e.key.toLowerCase() === "n") {
-    if (landmarkList.length && navigator) {
+    if (landmarkList.length) {
       const lm = landmarkList[navDestIndex % landmarkList.length];
       navDestIndex++;
-      const path = navigator.route(car.position.x, car.position.z, lm.x, lm.z);
-      if (navLine) { scene.remove(navLine); navLine.geometry.dispose(); navLine = null; }
-      navRoute = path;
-      if (minimap) minimap.setRoute(path);
-      if (path.length) {
-        const pts = path.map((p: any) => new THREE.Vector3(p.x, (terrain ? terrain.heightAt(p.x, p.z) : 0) + 0.5, p.z));
-        const geo = new THREE.BufferGeometry().setFromPoints(pts);
-        navLine = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x00ff00 }));
-        scene.add(navLine);
-      }
+      navigateTo(lm.x, lm.z);
     }
   }
   if (e.key.toLowerCase() === "m") {
@@ -625,7 +685,7 @@ function animate() {
 
       if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
       if (mp) mp.update(dt, car.position, carYaw);
-      hud.textContent = "Speed " + (Math.abs(carSpeed) * 3.6).toFixed(0) + " km/h | Fuel " + fuel.toFixed(0) + "% | Damage " + damage.toFixed(0) + " | Limit " + (maxSpeedBase * 3.6).toFixed(0) + " km/h" + (navPrompt ? " | Nav " + navPrompt : "") + (missionActive ? " | Mission " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score " + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | WASD drive · R reset · M car/bike · F exit · H repair · O mission · N nav";
+      hud.textContent = "Speed " + (Math.abs(carSpeed) * 3.6).toFixed(0) + " km/h | Fuel " + fuel.toFixed(0) + "% | Damage " + damage.toFixed(0) + " | Limit " + (maxSpeedBase * 3.6).toFixed(0) + " km/h" + (navPrompt ? " | Nav " + navPrompt : "") + (missionActive ? " | Mission " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score " + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | WASD drive · R reset · M car/bike · G map · F exit · H repair · O mission · N nav";
       if (firstPerson) {
         cameraSnapped = false;
         const forward = new THREE.Vector3(-Math.sin(carYaw), 0, -Math.cos(carYaw));
@@ -736,6 +796,8 @@ const motoBtn = document.getElementById("motoBtn");
 if (playBtn) playBtn.addEventListener("click", () => { started = true; if (menuEl) menuEl.style.display = "none"; audio.start(); });
 if (carBtn) carBtn.addEventListener("click", () => switchVehicle(false));
 if (motoBtn) motoBtn.addEventListener("click", () => switchVehicle(true));
+const mapBtn = document.getElementById("mapBtn");
+if (mapBtn) mapBtn.addEventListener("click", () => { if (mapPanel) mapPanel.open(); else hud.textContent = "Map is loading..."; });
 
 const touchEl = document.getElementById("touch");
 const touch2El = document.getElementById("touch2");

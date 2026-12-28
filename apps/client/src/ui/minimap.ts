@@ -16,8 +16,9 @@ export class Minimap {
   route: { x: number; z: number }[] = [];
   colorblind: boolean = false;
   private lastDraw = 0;
+  private labelFont = 11;
 
-  constructor(roads: MiniRoad[], bounds: { minX: number; maxX: number; minZ: number; maxZ: number }, landmarks: MiniLandmark[] = [], size?: number) {
+  constructor(roads: MiniRoad[], bounds: { minX: number; maxX: number; minZ: number; maxZ: number }, landmarks: MiniLandmark[] = [], opts: { onOpen?: () => void; size?: number } = {}) {
     this.bounds = bounds;
     this.landmarks = landmarks;
     this.roads = roads
@@ -33,7 +34,7 @@ export class Minimap {
         return { coords: r.coords, minX, maxX, minZ, maxZ, major: MAJOR.has(r.highway ?? "") };
       });
     const view = Math.min(window.innerWidth, window.innerHeight);
-    this.size = size ?? Math.min(190, Math.max(128, Math.round(view * 0.3)));
+    this.size = opts.size ?? Math.min(190, Math.max(128, Math.round(view * 0.3)));
     this.canvas = document.createElement("canvas");
     this.canvas.width = this.size;
     this.canvas.height = this.size;
@@ -46,6 +47,9 @@ export class Minimap {
     this.canvas.style.border = "1px solid rgba(255,255,255,0.28)";
     this.canvas.style.background = "rgba(12,18,24,0.68)";
     this.canvas.style.boxShadow = "0 4px 16px rgba(0,0,0,0.45)";
+    this.canvas.style.cursor = "pointer";
+    this.canvas.title = "Click to open the map";
+    this.canvas.addEventListener("click", () => opts.onOpen?.());
     document.body.appendChild(this.canvas);
     this.ctx = this.canvas.getContext("2d")!;
     this.canvas.addEventListener("wheel", (e) => {
@@ -137,5 +141,14 @@ export class Minimap {
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 1.4;
     ctx.stroke();
+
+    // hint that the small map opens the full map
+    ctx.font = `600 ${this.labelFont}px system-ui, sans-serif`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "rgba(8,12,16,0.7)";
+    ctx.fillRect(4, 4, 34, 16);
+    ctx.fillStyle = "#e6eef6";
+    ctx.fillText("MAP", 9, 6);
   }
 }
