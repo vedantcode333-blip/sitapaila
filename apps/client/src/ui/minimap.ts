@@ -1,92 +1,102 @@
-import * as THREE from "three";
-
 export interface MiniLandmark { name: string; x: number; z: number; }
+export interface MiniRoad { coords: [number, number][]; highway?: string; }
+
+interface RoadBox { coords: [number, number][]; minX: number; maxX: number; minZ: number; maxZ: number; major: boolean; }
+
+const MAJOR = new Set(["trunk", "primary", "secondary", "tertiary", "trunk_link", "primary_link", "secondary_link", "tertiary_link"]);
 
 export class Minimap {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
-  roads: { coords: [number, number][] }[];
+  roads: RoadBox[];
   landmarks: MiniLandmark[];
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   size: number;
-  zoom: number = 1;
+  zoom: number = 5;
   route: { x: number; z: number }[] = [];
   colorblind: boolean = false;
+  private lastDraw = 0;
 
-  constructor(roads: { coords: [number, number][] }[], bounds: { minX: number; maxX: number; minZ: number; maxZ: number }, landmarks: MiniLandmark[] = [], size = 180) {
-    this.roads = roads;
+  constructor(roads: MiniRoad[], bounds: { minX: number; maxX: number; minZ: number; maxZ: number }, landmarks: MiniLandmark[] = [], size?: number) {
     this.bounds = bounds;
     this.landmarks = landmarks;
-    this.size = size;
+    this.roads = roads
+      .filter((r) => r.coords.length > 1)
+      .map((r) => {
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (const c of r.coords) {
+          if (c[0] < minX) minX = c[0];
+          if (c[0] > maxX) maxX = c[0];
+          if (c[1] < minZ) minZ = c[1];
+          if (c[1] > maxZ) maxZ = c[1];
+        }
+        return { coords: r.coords, minX, maxX, minZ, maxZ, major: MAJOR.has(r.highway ?? "") };
+      });
+    const view = Math.min(window.innerWidth, window.innerHeight);
+    this.size = size ?? Math.min(190, Math.max(128, Math.round(view * 0.3)));
     this.canvas = document.createElement("canvas");
-    this.canvas.width = size;
-    this.canvas.height = size;
+    this.canvas.width = this.size;
+    this.canvas.height = this.size;
     this.canvas.style.position = "fixed";
     this.canvas.style.bottom = "12px";
     this.canvas.style.right = "12px";
-    this.canvas.style.border = "1px solid #888";
-    this.canvas.style.background = "rgba(0,0,0,0.6)";
+    this.canvas.style.width = this.size + "px";
+    this.canvas.style.height = this.size + "px";
+    this.canvas.style.borderRadius = "12px";
+    this.canvas.style.border = "1px solid rgba(255,255,255,0.28)";
+    this.canvas.style.background = "rgba(12,18,24,0.68)";
+    this.canvas.style.boxShadow = "0 4px 16px rgba(0,0,0,0.45)";
     document.body.appendChild(this.canvas);
     this.ctx = this.canvas.getContext("2d")!;
     this.canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
-      this.zoom = Math.max(0.5, Math.min(4, this.zoom + (e.deltaY < 0 ? 0.2 : -0.2)));
+      this.zoom = Math.max(1.2, Math.min(40, this.zoom * (e.deltaY < 0 ? 1.25 : 0.8)));
     });
-  }
-
-  worldToMap(x: number, z: number, cx: number, cz: number): { mx: number; my: number } {
-    const u = (x - this.bounds.minX) / (this.bounds.maxX - this.bounds.minX);
-    const v = (z - this.bounds.minZ) / (this.bounds.maxZ - this.bounds.minZ);
-    const cu = (cx - this.bounds.minX) / (this.bounds.maxX - this.bounds.minX);
-    const cv = (cz - this.bounds.minZ) / (this.bounds.maxZ - this.bounds.minZ);
-    const mx = (u - cu) * this.zoom * this.size + this.size / 2;
-    const my = (1 - (v - cv) * this.zoom) * this.size + (this.size / 2 - this.size / 2);
-    // simpler: center on player handled in update; here just zoom around origin not player; adjust below
-    return { mx, my };
   }
 
   setRoute(route: { x: number; z: number }[]) { this.route = route; }
 
   update(playerX: number, playerZ: number, playerYaw: number) {
+    const now = performance.now();
+    if (now - this.lastDraw < 70) return;
+    this.lastDraw = now;
     const ctx = this.ctx;
-    ctx.clearRect(0, 0, this.size, this.size);
-    const toMap = (x: number, z: number) => {
-      const u = (x - this.bounds.minX) / (this.bounds.maxX - this.bounds.minX);
-      const v = (z - this.bounds.minZ) / (this.bounds.maxZ - this.bounds.minZ);
-      const pu = (playerX - this.bounds.minX) / (this.bounds.maxX - this.bounds.minX);
-      const pv = (playerZ - this.bounds.minZ) / (this.bounds.maxZ - this.bounds.minZ);
-      const mx = (u - pu) * this.zoom * this.size + this.size / 2;
-      const my = (1 - (v - pv) * this.zoom) * this.size + this.size / 2 - this.size / 2 * (this.zoom - 1) * 0; // keep
-      // Actually:
-      const my2 = this.size / 2 - (v - pv) * this.zoom * this.size;
-      return { mx, my: my2 };
-    };
-    // roads
-    ctx.strokeStyle = this.colorblind ? "#000" : "#666";
-    ctx.lineWidth = 1;
-    for (const r of this.roads) {
-      if (r.coords.length < 2) continue;
-      ctx.beginPath();
-      const p0 = toMap(r.coords[0][0], r.coords[0][1]);
-      ctx.moveTo(p0.mx, p0.my);
-      for (let i = 1; i < r.coords.length; i++) {
-        const p = toMap(r.coords[i][0], r.coords[i][1]);
-        ctx.lineTo(p.mx, p.my);
+    const size = this.size;
+    const worldSpan = Math.max(this.bounds.maxX - this.bounds.minX, this.bounds.maxZ - this.bounds.minZ);
+    const scale = (this.zoom * size) / worldSpan; // pixels per metre
+    const halfX = size / (2 * scale);
+    const toMap = (x: number, z: number) => ({
+      mx: size / 2 + (x - playerX) * scale,
+      my: size / 2 + (z - playerZ) * scale,
+    });
+    ctx.clearRect(0, 0, size, size);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // minor roads first, then major roads on top
+    for (const pass of [0, 1]) {
+      for (const r of this.roads) {
+        if ((pass === 1) !== r.major) continue;
+        if (r.maxX < playerX - halfX || r.minX > playerX + halfX || r.maxZ < playerZ - halfX || r.minZ > playerZ + halfX) continue;
+        ctx.strokeStyle = r.major ? (this.colorblind ? "#ffffff" : "#f0c35a") : "#8795a3";
+        ctx.lineWidth = r.major ? 2.2 : 1.1;
+        ctx.globalAlpha = r.major ? 0.95 : 0.7;
+        ctx.beginPath();
+        const p0 = toMap(r.coords[0][0], r.coords[0][1]);
+        ctx.moveTo(p0.mx, p0.my);
+        for (let i = 1; i < r.coords.length; i++) {
+          const p = toMap(r.coords[i][0], r.coords[i][1]);
+          ctx.lineTo(p.mx, p.my);
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
     }
-    // landmarks
-    ctx.fillStyle = "#ffcc00";
-    for (const lm of this.landmarks) {
-      const p = toMap(lm.x, lm.z);
-      ctx.beginPath();
-      ctx.arc(p.mx, p.my, 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.globalAlpha = 1;
+
     // route
     if (this.route.length > 1) {
-      ctx.strokeStyle = "#00ff00";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#39d353";
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       const r0 = toMap(this.route[0].x, this.route[0].z);
       ctx.moveTo(r0.mx, r0.my);
@@ -96,16 +106,36 @@ export class Minimap {
       }
       ctx.stroke();
     }
-    // player
+
+    // landmarks
+    for (const lm of this.landmarks) {
+      const p = toMap(lm.x, lm.z);
+      if (p.mx < -6 || p.my < -6 || p.mx > size + 6 || p.my > size + 6) continue;
+      ctx.fillStyle = this.colorblind ? "#ffe14d" : "#ffd166";
+      ctx.beginPath();
+      ctx.arc(p.mx, p.my, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,0.7)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // player arrow (triangle pointing along the heading: north / -z is up)
     const pp = toMap(playerX, playerZ);
-    ctx.fillStyle = this.colorblind ? "#0000ff" : "#ff4444";
+    const fx = -Math.sin(playerYaw), fz = -Math.cos(playerYaw);
+    const rx = -fz, rz = fx;
+    const tip = { x: pp.mx + fx * 9, y: pp.my + fz * 9 };
+    const left = { x: pp.mx - fx * 5 + rx * 5, y: pp.my - fz * 5 + rz * 5 };
+    const right = { x: pp.mx - fx * 5 - rx * 5, y: pp.my - fz * 5 - rz * 5 };
     ctx.beginPath();
-    ctx.arc(pp.mx, pp.my, 4, 0, Math.PI * 2);
+    ctx.moveTo(tip.x, tip.y);
+    ctx.lineTo(left.x, left.y);
+    ctx.lineTo(right.x, right.y);
+    ctx.closePath();
+    ctx.fillStyle = this.colorblind ? "#3b82f6" : "#ff4d4d";
     ctx.fill();
-    ctx.strokeStyle = "#ff4444";
-    ctx.beginPath();
-    ctx.moveTo(pp.mx, pp.my);
-    ctx.lineTo(pp.mx - Math.sin(playerYaw) * 8, pp.my - Math.cos(playerYaw) * 8);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.4;
     ctx.stroke();
   }
 }

@@ -11,7 +11,9 @@ export interface PhysicsWorld {
   onCollision: (cb: (h1: number, h2: number) => void) => void;
 }
 
-export async function createPhysics(terrain: Terrain): Promise<PhysicsWorld> {
+export interface PhysicsSpawn { x: number; z: number; yaw?: number; }
+
+export async function createPhysics(terrain: Terrain, spawn?: PhysicsSpawn | null): Promise<PhysicsWorld> {
   await RAPIER.init();
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 
@@ -35,16 +37,18 @@ export async function createPhysics(terrain: Terrain): Promise<PhysicsWorld> {
     console.error("heightfield failed", e);
   }
 
-  const carDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(0, terrain.heightAt(0, 0) + 2, 0).setCcdEnabled(true);
+  const sx = spawn ? spawn.x : 0;
+  const sz = spawn ? spawn.z : 0;
+  const carDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(sx, terrain.heightAt(sx, sz) + 1, sz).setCcdEnabled(true);
   const carBody = world.createRigidBody(carDesc);
   carBody.lockRotations(true, true);
-  const carCollider = RAPIER.ColliderDesc.cuboid(0.9, 0.75, 1.9);
+  const carCollider = RAPIER.ColliderDesc.cuboid(0.94, 0.72, 2.2);
   world.createCollider(carCollider, carBody);
 
-  const motoDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(0, terrain.heightAt(0, 0) + 2, 0).setCcdEnabled(true);
+  const motoDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(sx, terrain.heightAt(sx, sz) + 1, sz).setCcdEnabled(true);
   const motorcycleBody = world.createRigidBody(motoDesc);
   motorcycleBody.lockRotations(true, true);
-  const motoCollider = RAPIER.ColliderDesc.cuboid(0.4, 0.5, 1.2);
+  const motoCollider = RAPIER.ColliderDesc.cuboid(0.35, 0.6, 0.95);
   world.createCollider(motoCollider, motorcycleBody);
 
   const eventQueue = new RAPIER.EventQueue(true);

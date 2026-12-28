@@ -5,6 +5,166 @@ export interface RoadData { id: number; highway: string; name?: string; coords: 
 
 const CHUNK = 200;
 
+/** Road classes that cars can drive on. Footways, steps and paths are not drawn as asphalt. */
+export const DRIVABLE_HIGHWAYS = new Set([
+  "trunk", "trunk_link", "primary", "primary_link", "secondary", "secondary_link",
+  "tertiary", "tertiary_link", "residential", "unclassified", "living_street", "service",
+]);
+
+export function roadWidth(h: string): number {
+  if (h === "motorway" || h === "trunk" || h === "trunk_link") return 12;
+  if (h === "primary" || h === "primary_link") return 9;
+  if (h === "secondary" || h === "secondary_link") return 7;
+  if (h === "tertiary" || h === "tertiary_link") return 6;
+  if (h === "residential" || h === "living_street") return 4.5;
+  if (h === "service") return 3.8;
+  return 5;
+}
+
+export interface SpawnPoint { x: number; z: number; yaw: number; }
+
+/**
+ * Choose a start point on a main road. Prefer a point near the map centre that
+ * has free space around it, so the car does not start inside a building.
+ */
+export function pickSpawnPoint(roads: RoadData[], buildings: { coords: [number, number][] }[]): SpawnPoint {
+  const cell = 50;
+  const grid = new Map<string, [number, number, number, number][]>();
+  for (const b of buildings) {
+    let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
+    for (const c of b.coords) {
+      if (c[0] < minx) minx = c[0];
+      if (c[0] > maxx) maxx = c[0];
+      if (c[1] < minz) minz = c[1];
+      if (c[1] > maxz) maxz = c[1];
+    }
+    if (!isFinite(minx)) continue;
+    for (let gx = Math.floor(minx / cell); gx <= Math.floor(maxx / cell); gx++) {
+      for (let gz = Math.floor(minz / cell); gz <= Math.floor(maxz / cell); gz++) {
+        const k = gx + "," + gz;
+        let arr = grid.get(k);
+        if (!arr) { arr = []; grid.set(k, arr); }
+        arr.push([minx, minz, maxx, maxz]);
+      }
+    }
+  }
+  const clearance = (x: number, z: number): number => {
+    let best = Infinity;
+    const gx = Math.floor(x / cell), gz = Math.floor(z / cell);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const arr = grid.get(gx + dx + "," + (gz + dz));
+        if (!arr) continue;
+        for (const box of arr) {
+          const ddx = Math.max(box[0] - x, 0, x - box[2]);
+          const ddz = Math.max(box[1] - z, 0, z - box[3]);
+          const d = Math.hypot(ddx, ddz);
+          if (d < best) best = d;
+        }
+      }
+    }
+    return best;
+  };
+  let best: SpawnPoint | null = null;
+  let bestScore = Infinity;
+  for (const r of roads) {
+    if (r.highway !== "primary" && r.highway !== "secondary" && r.highway !== "tertiary") continue;
+    const pts = r.coords;
+    for (let i = 0; i < pts.length; i++) {
+      const x = pts[i][0], z = pts[i][1];
+      const distOrigin = Math.hypot(x, z);
+      if (distOrigin > 1200) continue;
+      const cl = clearance(x, z);
+      if (cl < 8) continue;
+      const a = pts[Math.max(0, i - 1)], b2 = pts[Math.min(pts.length - 1, i + 1)];
+      const dx = b2[0] - a[0], dz = b2[1] - a[1];
+      const len = Math.hypot(dx, dz);
+      if (len < 4) continue;
+      const score = distOrigin - cl * 1.5;
+      if (score < bestScore) {
+        bestScore = score;
+        best = { x, z, yaw: Math.atan2(-dx / len, -dz / len) };
+      }
+    }
+  }
+  if (best) return leftLane(best);
+  for (const r of roads) {
+    if (!DRIVABLE_HIGHWAYS.has(r.highway) || r.coords.length < 2) continue;
+    const a = r.coords[0], b2 = r.coords[1];
+    return leftLane({ x: a[0], z: a[1], yaw: Math.atan2(-(b2[0] - a[0]), -(b2[1] - a[1])) });
+  }
+  return { x: 0, z: 0, yaw: 0 };
+}
+
+/** Nepal drives on the left: shift the start point 1.6 m left of the centre line. */
+function leftLane(p: SpawnPoint): SpawnPoint {
+  const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+  const lx = fz, lz = -fx;
+  return { x: p.x + lx * 1.6, z: p.z + lz * 1.6, yaw: p.yaw };
+}
+
+/** One cross-section sample of a road ribbon. Left is +normal, right is -normal. */
+export interface RibbonPoint {
+  x: number; z: number; cy: number;
+  lx: number; ly: number; lz: number;
+  rx: number; ry: number; rz: number;
+  nx: number; nz: number;
+  v: number;
+}
+export interface RoadRibbon { road: RoadData; hw: number; pts: RibbonPoint[]; }
+
+const ROAD_LIFT = 0.12;
+
+/** Subdivide long OSM segments so the road follows the terrain grid instead of cutting under it. */
+function resampleRoad(coords: [number, number][], maxStep: number): [number, number][] {
+  const out: [number, number][] = [coords[0]];
+  for (let i = 1; i < coords.length; i++) {
+    const a = coords[i - 1], b = coords[i];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 0.01) continue;
+    const steps = Math.max(1, Math.ceil(len / maxStep));
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps;
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    }
+  }
+  return out;
+}
+
+/** Build the road ribbon samples once; roads and lane markings share them so lines stay on the asphalt. */
+export function buildRoadRibbons(roads: RoadData[], terrain: Terrain): RoadRibbon[] {
+  const ribbons: RoadRibbon[] = [];
+  for (const r of roads) {
+    if (!DRIVABLE_HIGHWAYS.has(r.highway)) continue;
+    if (r.coords.length < 2) continue;
+    const major = r.highway === "primary" || r.highway === "secondary" || r.highway === "tertiary" || r.highway === "trunk" || r.highway.endsWith("_link");
+    const pts = resampleRoad(r.coords, major ? 3 : 5);
+    if (pts.length < 2) continue;
+    const hw = roadWidth(r.highway) / 2;
+    const samples: RibbonPoint[] = [];
+    let dist = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (i > 0) dist += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
+      const prev = pts[Math.max(0, i - 1)];
+      const next = pts[Math.min(pts.length - 1, i + 1)];
+      const dx = next[0] - prev[0], dz = next[1] - prev[1];
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = -dz / len, nz = dx / len;
+      const lx = p[0] + nx * hw, lz = p[1] + nz * hw;
+      const rx = p[0] - nx * hw, rz = p[1] - nz * hw;
+      samples.push({
+        x: p[0], z: p[1], cy: terrain.heightAt(p[0], p[1]) + ROAD_LIFT,
+        lx, ly: terrain.heightAt(lx, lz) + ROAD_LIFT, lz,
+        rx, ry: terrain.heightAt(rx, rz) + ROAD_LIFT, rz,
+        nx, nz, v: dist / 12,
+      });
+    }
+    ribbons.push({ road: r, hw, pts: samples });
+  }
+  return ribbons;
+}
+
 function createAsphaltTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
   const size = 512;
   const canvas = document.createElement("canvas");
@@ -74,63 +234,44 @@ function createAsphaltTextures(): { map: THREE.CanvasTexture; bump: THREE.Canvas
 }
 
 export function buildRoads(roads: RoadData[], terrain: Terrain): THREE.Group {
+  const ribbons = buildRoadRibbons(roads, terrain);
   const chunks = new Map<string, { verts: number[]; uvs: number[]; idxs: number[]; v: number }>();
   const getChunk = (cx: number, cz: number) => {
     const key = `${Math.floor(cx / CHUNK)},${Math.floor(cz / CHUNK)}`;
     if (!chunks.has(key)) chunks.set(key, { verts: [], uvs: [], idxs: [], v: 0 });
     return { key, c: chunks.get(key)! };
   };
-  const widthFor = (h: string): number => {
-    if (h === "motorway" || h === "trunk") return 12;
-    if (h === "primary") return 9;
-    if (h === "secondary") return 7;
-    if (h === "tertiary") return 6;
-    if (h === "residential" || h === "living_street") return 4.5;
-    return 5;
-  };
 
-  for (const r of roads) {
-    const pts = r.coords;
-    if (pts.length < 2) continue;
-    const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
-    const cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  for (const rb of ribbons) {
+    const pts = rb.pts;
+    const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
+    const cz = pts.reduce((s, p) => s + p.z, 0) / pts.length;
     const { c } = getChunk(cx, cz);
-    const hw = widthFor(r.highway) / 2;
-    const left: number[][] = [];
-    const right: number[][] = [];
-    const vCoords: number[] = [];
-    let dist = 0;
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i];
-      if (i > 0) dist += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
-      const prev = pts[Math.max(0, i - 1)];
-      const next = pts[Math.min(pts.length - 1, i + 1)];
-      const dx = next[0] - prev[0];
-      const dz = next[1] - prev[1];
-      const len = Math.hypot(dx, dz) || 1;
-      const nx = -dz / len;
-      const nz = dx / len;
-      // sample a few points across the width so the road follows the terrain
-      const yL = terrain.heightAt(p[0] + nx * hw, p[1] + nz * hw);
-      const yR = terrain.heightAt(p[0] - nx * hw, p[1] - nz * hw);
-      const yLift = 0.1;
-      left.push([p[0] + nx * hw, yL + yLift, p[1] + nz * hw]);
-      right.push([p[0] - nx * hw, yR + yLift, p[1] - nz * hw]);
-      vCoords.push(dist / 14);
-    }
     const v0 = c.v;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = v0 + i * 2;
-      const b = a + 1;
-      const c2 = a + 2;
-      const d = a + 3;
-      c.idxs.push(a, c2, b, b, c2, d);
-    }
+    const wide = rb.hw * 2 >= 6;
     for (let i = 0; i < pts.length; i++) {
-      c.verts.push(...left[i], ...right[i]);
-      c.uvs.push(0, vCoords[i], 1, vCoords[i]);
+      const s = pts[i];
+      if (wide) {
+        // left, centre and right columns so wide roads hug the terrain across their width
+        c.verts.push(s.lx, s.ly, s.lz, s.x, s.cy, s.z, s.rx, s.ry, s.rz);
+        c.uvs.push(0, s.v, 0.5, s.v, 1, s.v);
+      } else {
+        c.verts.push(s.lx, s.ly, s.lz, s.rx, s.ry, s.rz);
+        c.uvs.push(0, s.v, 1, s.v);
+      }
     }
-    c.v += pts.length * 2;
+    const cols = wide ? 3 : 2;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = v0 + i * cols, b = a + 1;
+      const d = a + cols, e = d + 1;
+      if (wide) {
+        const c2 = a + 2, f = d + 2;
+        c.idxs.push(a, d, b, b, d, e, b, e, c2, c2, e, f);
+      } else {
+        c.idxs.push(a, d, b, b, d, e);
+      }
+    }
+    c.v += pts.length * cols;
   }
 
   const { map, bump } = createAsphaltTextures();

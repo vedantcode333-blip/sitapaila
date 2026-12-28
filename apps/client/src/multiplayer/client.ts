@@ -2,7 +2,7 @@ import { io, Socket } from "socket.io-client";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { prepareVehicle, seatRider } from "../vehicles/vehicleUtils";
+import { prepareVehicle } from "../vehicles/vehicleUtils";
 
 export interface RemotePlayer { id: string; mesh: THREE.Group; target: THREE.Vector3; yaw: number; }
 
@@ -20,14 +20,6 @@ async function loadBikeWithRider(group: THREE.Group) {
     group.add(bikeModel);
   } catch (e) {
     console.error("remote bike model load failed", e);
-  }
-  try {
-    const humanGltf: any = await new Promise((res, rej) => loader.load("/assets/vehicles/human.glb", res, undefined, rej));
-    const humanModel = humanGltf.scene;
-    seatRider(humanModel);
-    group.add(humanModel);
-  } catch (e) {
-    console.error("remote human model load failed", e);
   }
 }
 

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Terrain } from "./terrain/terrain";
-import { buildRoads } from "./roads/roads";
+import { buildRoads, pickSpawnPoint, DRIVABLE_HIGHWAYS } from "./roads/roads";
 import { buildRoadMarkings } from "./roads/markings";
 import { buildBuildings } from "./buildings/buildings";
 import { buildLandmarks } from "./landmarks/landmarks";
@@ -25,7 +25,7 @@ import { buildWater } from "./water/water";
 import { Navigator } from "./navigation/navigation";
 import { MultiplayerClient } from "./multiplayer/client";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { prepareVehicle, seatRider } from "./vehicles/vehicleUtils";
+import { prepareVehicle } from "./vehicles/vehicleUtils";
 
 const app = document.getElementById("app")!;
 const hud = document.getElementById("hud")!;
@@ -44,6 +44,18 @@ renderer.domElement.setAttribute("aria-label", "Sitapaila 3D open world game vie
 hud.setAttribute("role", "status");
 hud.setAttribute("aria-live", "polite");
 document.body.appendChild(VRButton.createButton(renderer));
+const vrBtn = document.body.lastElementChild as HTMLElement | null;
+if (vrBtn) {
+  vrBtn.style.bottom = "10px";
+  vrBtn.style.left = "50%";
+  vrBtn.style.transform = "translateX(-50%)";
+  vrBtn.style.width = "auto";
+  vrBtn.style.height = "auto";
+  vrBtn.style.font = "600 11px system-ui, sans-serif";
+  vrBtn.style.padding = "5px 10px";
+  vrBtn.style.opacity = "0.75";
+  vrBtn.style.borderRadius = "8px";
+}
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87aecd);
@@ -51,7 +63,7 @@ scene.fog = new THREE.Fog(0x87aecd, 250, 2800);
 // image-based lighting for realistic metal, glass and paint reflections
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.65;
+scene.environmentIntensity = 0.55;
 
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 5000);
 camera.position.set(0, 120, 200);
@@ -60,19 +72,26 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.target.set(0, 0, 0);
 
-const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
+const sun = new THREE.DirectionalLight(0xfff4e0, 1.5);
 sun.position.set(200, 400, 100);
 sun.castShadow = !isMobile;
 sun.shadow.mapSize.set(2048, 2048);
+// tight shadow box that follows the player, for crisp shadows
 sun.shadow.camera.near = 10;
-sun.shadow.camera.far = 3000;
-sun.shadow.camera.left = -1500;
-sun.shadow.camera.right = 1500;
-sun.shadow.camera.top = 1500;
-sun.shadow.camera.bottom = -1500;
+sun.shadow.camera.far = 700;
+sun.shadow.camera.left = -85;
+sun.shadow.camera.right = 85;
+sun.shadow.camera.top = 85;
+sun.shadow.camera.bottom = -85;
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.06;
+sun.shadow.camera.updateProjectionMatrix();
 scene.add(sun);
-scene.add(new THREE.AmbientLight(0xffffff, 0.25));
-scene.add(new THREE.HemisphereLight(0xb9d9f2, 0x4a5a35, 0.65));
+scene.add(sun.target);
+const ambient = new THREE.AmbientLight(0xffffff, 0.22);
+scene.add(ambient);
+const hemi = new THREE.HemisphereLight(0xb9d9f2, 0x4a5a35, 0.45);
+scene.add(hemi);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
@@ -91,6 +110,15 @@ const audio = new AudioEngine();
 let traffic: TrafficManager | null = null;
 let pedestrians: PedestrianManager | null = null;
 let roadsData: any = null;
+let spawnPoint = { x: 0, z: 0, yaw: 0 };
+let cameraSnapped = false;
+const CAM_DIST = 9.5;
+const CAM_HEIGHT = 3.6;
+const CAR_OFFSET = 0.78;
+const MOTO_OFFSET = 0.92;
+const carTints: { mat: THREE.MeshStandardMaterial; base: THREE.Color }[] = [];
+let damageTint = -1;
+const DAMAGE_RED = new THREE.Color(0.85, 0.12, 0.08);
 let eventTimer = 60;
 let streetLamps: THREE.InstancedMesh | null = null;
 let navigator: Navigator | null = null;
@@ -143,6 +171,8 @@ ghost.visible = false;
 scene.add(ghost);
 
 function applyState(s: any) {
+  // (0, 0) is not on a road; ignore old or default states saved there.
+  if (!s || (s.x === 0 && s.z === 0)) return;
   if (physics) {
     const body = useMotorcycle ? physics.motorcycleBody : physics.carBody;
     body.setTranslation({ x: s.x, y: s.y, z: s.z }, true);
@@ -159,6 +189,7 @@ function applyState(s: any) {
   car.visible = !useMotorcycle;
   if (typeof motorcycle !== "undefined") motorcycle.visible = useMotorcycle && inCar;
   if (typeof player !== "undefined") player.visible = !inCar;
+  cameraSnapped = false;
 }
 function saveState() {
   const state = {
@@ -176,17 +207,7 @@ function loadState() {
     applyState(s);
   } catch {}
 }
-const clouds: THREE.Mesh[] = [];
 const trafficLights: THREE.Mesh[] = [];
-const cloudGeo = new THREE.PlaneGeometry(80, 40);
-const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
-for (let i = 0; i < 12; i++) {
-  const c = new THREE.Mesh(cloudGeo, cloudMat);
-  c.position.set((Math.random() - 0.5) * 2000, 120 + Math.random() * 60, (Math.random() - 0.5) * 2000);
-  c.rotation.x = Math.PI / 2;
-  scene.add(c);
-  clouds.push(c);
-}
 
 async function load() {
   hud.textContent = t("loading");
@@ -207,30 +228,46 @@ async function load() {
   const [demMeta, roadsRes, bldRes, lmRes, hmBuf] = loaded;
   const heights = new Float32Array(hmBuf);
   terrain = new Terrain(demMeta, heights);
+  terrain.applyUrbanTint(bldRes.buildings);
   scene.add(terrain.mesh);
-  physics = await createPhysics(terrain);
+  spawnPoint = pickSpawnPoint(roadsRes.roads, bldRes.buildings);
+  physics = await createPhysics(terrain, spawnPoint);
   mp = new MultiplayerClient(scene, (p) => {
+    if (p.x === 0 && p.z === 0) return; // server default before the first save
+    const py = Math.max(p.y, terrain!.heightAt(p.x, p.z) + (useMotorcycle ? MOTO_OFFSET : CAR_OFFSET));
     if (physics) {
       const body = useMotorcycle ? physics.motorcycleBody : physics.carBody;
-      body.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
+      body.setTranslation({ x: p.x, y: py, z: p.z }, true);
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     }
-    car.position.set(p.x, p.y, p.z);
+    car.position.set(p.x, py, p.z);
     carYaw = p.yaw;
     carSpeed = 0;
+    cameraSnapped = false;
   });
   // place car at physics body start
   car.position.copy(physics.carBody.translation() as any);
+  carYaw = spawnPoint.yaw;
   const gltfLoader = new GLTFLoader();
   gltfLoader.setMeshoptDecoder(MeshoptDecoder);
   try {
     const carGltf: any = await new Promise((res, rej) => gltfLoader.load("/assets/vehicles/car.glb", res, undefined, rej));
     const carModel = carGltf.scene;
-    carModel.scale.setScalar(1);
+    carModel.scale.setScalar(2.35);
+    carModel.rotation.y = Math.PI;
     const cbox = new THREE.Box3().setFromObject(carModel);
     const ccenter = cbox.getCenter(new THREE.Vector3());
     carModel.position.sub(ccenter);
     prepareVehicle(carModel, "car");
+    const seenMats = new Set<THREE.Material>();
+    carModel.traverse((o: any) => {
+      if (!o.isMesh || !o.material) return;
+      for (const mat of (Array.isArray(o.material) ? o.material : [o.material]) as THREE.MeshStandardMaterial[]) {
+        if (!mat || !mat.color || seenMats.has(mat)) continue;
+        seenMats.add(mat);
+        carTints.push({ mat, base: mat.color.clone() });
+      }
+    });
     car.add(carModel);
     } catch (e) { console.error("car model load failed", e); }
 
@@ -238,21 +275,20 @@ async function load() {
     const bikeGltf: any = await new Promise((res, rej) => gltfLoader.load("/assets/vehicles/bike.glb", res, undefined, rej));
     const bikeModel = bikeGltf.scene;
     bikeModel.scale.setScalar(1);
+    bikeModel.rotation.y = Math.PI;
     const bbox = new THREE.Box3().setFromObject(bikeModel);
     const bcenter = bbox.getCenter(new THREE.Vector3());
     bikeModel.position.sub(bcenter);
     prepareVehicle(bikeModel, "bike");
     motorcycle.add(bikeModel);
-    // add a CC0 human rider
-    try {
-      const humanGltf: any = await new Promise((res, rej) => gltfLoader.load("/assets/vehicles/human.glb", res, undefined, rej));
-      const humanModel = humanGltf.scene;
-      seatRider(humanModel);
-      motorcycle.add(humanModel);
-    } catch (e) { console.error("human model load failed", e); }
   } catch (e) { console.error("bike model load failed", e); }
   loadState();
   if (mp) mp.loadState((s: any) => { if (s) applyState(s); });
+  // start the camera behind the car at the spawn point
+  camera.position.set(car.position.x + Math.sin(carYaw) * CAM_DIST, car.position.y + CAM_HEIGHT, car.position.z + Math.cos(carYaw) * CAM_DIST);
+  camera.lookAt(car.position.x, car.position.y + 1, car.position.z);
+  controls.target.set(car.position.x, car.position.y + 1, car.position.z);
+  cameraSnapped = true;
   physics.onCollision((h1, h2) => {
     const handles = [physics!.carBody.collider(0).handle, physics!.motorcycleBody.collider(0).handle];
     if (handles.includes(h1) || handles.includes(h2)) {
@@ -267,23 +303,12 @@ async function load() {
   scene.add(buildRoadMarkings(roadsRes.roads, terrain));
   const sl = buildStreetlights(roadsRes.roads, terrain, scene);
   streetLamps = sl.lamps;
-  for (let i = 0; i < 10; i++) {
-    const r = roadsRes.roads[Math.floor(Math.random() * roadsRes.roads.length)];
-    const pt = r.coords[Math.floor(Math.random() * r.coords.length)];
-    const x = pt[0], z = pt[1];
-    const y = terrain.heightAt(x, z);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 6, 6), new THREE.MeshStandardMaterial({ color: 0x333333 }));
-    const light = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 8), new THREE.MeshStandardMaterial({ color: 0xff0000, emissive: 0x330000 }));
-    pole.position.set(x, y + 3, z);
-    light.position.set(x, y + 6.5, z);
-    scene.add(pole); scene.add(light);
-    trafficLights.push(light);
-  }
   navigator = new Navigator();
   navigator.build(roadsRes.roads);
-  traffic = new TrafficManager(scene, terrain, roadsRes.roads, navigator);
+  const drivableRoads = roadsRes.roads.filter((r: any) => DRIVABLE_HIGHWAYS.has(r.highway));
+  traffic = new TrafficManager(scene, terrain, drivableRoads, navigator);
   pedestrians = new PedestrianManager(scene, terrain, roadsRes.roads);
-  minimap = new Minimap(roadsRes.roads, { minX: demMeta.minX, maxX: demMeta.maxX, minZ: demMeta.minZ, maxZ: demMeta.maxZ }, lmRes.landmarks.map((l: any) => ({ name: l.name, x: l.x, z: l.z })));
+  minimap = new Minimap(drivableRoads, { minX: demMeta.minX, maxX: demMeta.maxX, minZ: demMeta.minZ, maxZ: demMeta.maxZ }, lmRes.landmarks.map((l: any) => ({ name: l.name, x: l.x, z: l.z })));
   buildLandmarks(lmRes.landmarks, terrain, scene);
 
   const bg = buildBuildings(bldRes.buildings, terrain);
@@ -309,11 +334,11 @@ load().catch((e) => { console.error(e); hud.textContent = "Load error: " + e; })
 const car = new THREE.Group();
 scene.add(car);
 const headlights: THREE.SpotLight[] = [];
-for (const side of [-1, 1]) {
+  for (const side of [-1, 1]) {
   const hl = new THREE.SpotLight(0xffffff, 0, 80, Math.PI / 8, 0.4, 1);
-  hl.position.set(side * 1.2, 0.8, -1);
+  hl.position.set(side * 0.62, 0.72, -2.05);
   const target = new THREE.Object3D();
-  target.position.set(side * 1.2, 0.8, -20);
+  target.position.set(side * 0.62, 0.4, -25);
   car.add(hl);
   car.add(target);
   hl.target = target;
@@ -331,7 +356,13 @@ motorcycle.visible = false;
 scene.add(motorcycle);
 let useMotorcycle = false;
 const keys: Record<string, boolean> = {};
-window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   if (e.key.toLowerCase() === "r") { carSpeed = 0; carYaw = 0; if (physics) { const body = useMotorcycle ? physics.motorcycleBody : physics.carBody; body.setTranslation({ x: 0, y: 5, z: 0 }, true); body.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
+window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true;   if (e.key.toLowerCase() === "r") {
+      carSpeed = 0; carYaw = spawnPoint.yaw; damage = 0;
+      const ry = terrain ? terrain.heightAt(spawnPoint.x, spawnPoint.z) + (useMotorcycle ? MOTO_OFFSET : CAR_OFFSET) : 5;
+      if (physics) { const body = useMotorcycle ? physics.motorcycleBody : physics.carBody; body.setTranslation({ x: spawnPoint.x, y: ry, z: spawnPoint.z }, true); body.setLinvel({ x: 0, y: 0, z: 0 }, true); }
+      car.position.set(spawnPoint.x, ry, spawnPoint.z);
+      cameraSnapped = false;
+    }
   if (e.key.toLowerCase() === "p") { rainEnabled = !rainEnabled; rain.visible = rainEnabled; }
   if (e.key.toLowerCase() === "h") { damage = 0; }
   if (e.key.toLowerCase() === "l") { setLang(lang() === "en" ? "ne" : "en"); }
@@ -419,6 +450,26 @@ window.addEventListener("resize", () => {
   composer.setSize(window.innerWidth, window.innerHeight);
 });
 
+const camGoal = new THREE.Vector3();
+const camAim = new THREE.Vector3();
+function updateChaseCamera(dt: number, focus: THREE.Vector3, yaw: number) {
+  controls.enabled = false;
+  camGoal.set(focus.x + Math.sin(yaw) * CAM_DIST, focus.y + CAM_HEIGHT, focus.z + Math.cos(yaw) * CAM_DIST);
+  const groundGoal = terrain ? terrain.heightAt(camGoal.x, camGoal.z) + 0.8 : -Infinity;
+  if (camGoal.y < groundGoal) camGoal.y = groundGoal;
+  if (!cameraSnapped) {
+    camera.position.copy(camGoal);
+    cameraSnapped = true;
+  } else {
+    camera.position.lerp(camGoal, 1 - Math.exp(-dt * 5));
+  }
+  const ground = terrain ? terrain.heightAt(camera.position.x, camera.position.z) + 0.6 : -Infinity;
+  if (camera.position.y < ground) camera.position.y = ground;
+  camAim.set(focus.x - Math.sin(yaw) * 2.2, focus.y + 1.1, focus.z - Math.cos(yaw) * 2.2);
+  camera.lookAt(camAim);
+  controls.target.copy(camAim);
+}
+
 const clock = new THREE.Clock();
 let dayTime = 0.25; // 0..1
 let started = false;
@@ -432,18 +483,25 @@ const rainMat = new THREE.PointsMaterial({ color: 0xaaccff, size: 0.4 });
 const rain = new THREE.Points(rainGeo, rainMat);
 rain.visible = false;
 scene.add(rain);
+let dbgLastStart = 0;
 function animate() {
-    // requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   if (!started) { composer.render(); return; }
-  dayTime = (dayTime + dt / 120) % 1;
+  dayTime = (dayTime + dt / 900) % 1;
   const sunAngle = dayTime * Math.PI * 2;
-  sun.position.set(Math.cos(sunAngle) * 500, Math.sin(sunAngle) * 400 + 100, Math.sin(sunAngle) * 200);
-  sun.intensity = 0.15 + 0.9 * Math.max(0, Math.sin(sunAngle));
-  const sky = new THREE.Color().lerpColors(new THREE.Color(0x05051a), new THREE.Color(0x87aecd), Math.max(0, Math.sin(sunAngle)));
+  const daylight = Math.max(0, Math.sin(sunAngle));
+  const focus = inCar ? car.position : player.position;
+  sun.position.set(focus.x + Math.cos(sunAngle) * 240 - 170, focus.y + Math.max(40, Math.sin(sunAngle) * 190 + 70), focus.z + Math.sin(sunAngle) * 150 + 40);
+  sun.target.position.copy(focus);
+  sun.target.updateMatrixWorld();
+  sun.intensity = 0.12 + 1.85 * daylight;
+  ambient.intensity = 0.08 + 0.14 * daylight;
+  hemi.intensity = 0.12 + 0.34 * daylight;
+  scene.environmentIntensity = 0.18 + 0.28 * daylight;
+  const sky = new THREE.Color().lerpColors(new THREE.Color(0x070b1e), new THREE.Color(0x87aecd), daylight);
   scene.background = sky;
-  scene.fog = new THREE.Fog(sky, 200, 2500);
-  const night = sun.intensity < 0.3;
+  scene.fog = new THREE.Fog(sky, 200 + 50 * daylight, 2500);
+  const night = daylight < 0.2;
   for (const hl of headlights) hl.intensity = night ? 2 : 0;
   if (streetLamps) {
     const mat = streetLamps.material as THREE.MeshStandardMaterial;
@@ -481,10 +539,10 @@ function animate() {
       body.setLinvel({ x: fx * carSpeed, y: 0, z: fz * carSpeed }, true);
       const t = body.translation();
       const terrainY = terrain ? terrain.heightAt(t.x, t.z) : t.y;
-      const offsetY = useMotorcycle ? 0.5 : 0.75;
+      const offsetY = useMotorcycle ? MOTO_OFFSET : CAR_OFFSET;
       body.setTranslation({ x: t.x, y: terrainY + offsetY, z: t.z }, true);
       const r = body.rotation();
-      car.position.set(t.x, terrainY + (useMotorcycle ? 0.5 : 0.75), t.z);
+      car.position.set(t.x, terrainY + offsetY, t.z);
       car.quaternion.set(r.x, r.y, r.z, r.w);
   car.visible = !useMotorcycle;
       motorcycle.position.copy(car.position);
@@ -493,17 +551,15 @@ function animate() {
 
       if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
       if (mp) mp.update(dt, car.position, carYaw);
-      hud.textContent = "Speed: " + Math.abs(carSpeed).toFixed(1) + " m/s | Fuel: " + fuel.toFixed(0) + "% | Damage: " + damage.toFixed(0) + " | MaxSpeed: " + maxSpeedBase + (navPrompt ? " | Nav: " + navPrompt : "") + (missionActive ? " | Mission: " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score:" + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | F exit, H repair, O mission, B browser, T leaderboard, +/- speed";
+      hud.textContent = "Speed " + (Math.abs(carSpeed) * 3.6).toFixed(0) + " km/h | Fuel " + fuel.toFixed(0) + "% | Damage " + damage.toFixed(0) + " | Limit " + (maxSpeedBase * 3.6).toFixed(0) + " km/h" + (navPrompt ? " | Nav " + navPrompt : "") + (missionActive ? " | Mission " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score " + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | WASD drive · R reset · M car/bike · F exit · H repair · O mission · N nav";
       if (firstPerson) {
+        cameraSnapped = false;
         const forward = new THREE.Vector3(-Math.sin(carYaw), 0, -Math.cos(carYaw));
-        camera.position.copy(car.position).add(new THREE.Vector3(0, 1.2, 0));
-        camera.lookAt(car.position.clone().add(forward.multiplyScalar(20)).add(new THREE.Vector3(0, 1.2, 0)));
+        camera.position.copy(car.position).add(new THREE.Vector3(0, 1.25, 0));
+        camera.lookAt(car.position.clone().add(forward.multiplyScalar(20)).add(new THREE.Vector3(0, 1.25, 0)));
         controls.target.copy(car.position);
       } else {
-        controls.enabled = false;
-        camera.position.set(car.position.x + 18, car.position.y + 12, car.position.z + 18);
-        camera.lookAt(car.position);
-        controls.target.copy(car.position);
+        updateChaseCamera(dt, car.position, carYaw);
       }
     } else {
       // on foot
@@ -516,11 +572,8 @@ function animate() {
       // keep on terrain
       const terrainH = terrain ? terrain.heightAt(player.position.x, player.position.z) : player.position.y;
       player.position.y = terrainH + 1;
-      hud.textContent = "On foot | Fuel: " + fuel.toFixed(0) + "% | Damage: " + damage.toFixed(0) + (navPrompt ? " | Nav: " + navPrompt : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | F enter (near car)";
-      controls.enabled = false;
-      camera.position.set(player.position.x + 8, player.position.y + 6, player.position.z + 8);
-      camera.lookAt(player.position);
-      controls.target.copy(player.position);
+      hud.textContent = "On foot | Fuel " + fuel.toFixed(0) + "% | Damage " + damage.toFixed(0) + (navPrompt ? " | Nav " + navPrompt : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | WASD walk · F enter (near car)";
+      updateChaseCamera(dt, player.position, carYaw);
     }
     controls.update();
   }
@@ -574,7 +627,11 @@ function animate() {
     if (replayIndex >= replayData.length) { replayPlaying = false; ghost.visible = false; }
   }
   audio.update(inCar ? carSpeed : 0);
-  car.traverse((o: any) => { if (o.isMesh && o.material && o.material.color) o.material.color.setRGB(1, 1 - (damage / 100) * 0.8, 1 - (damage / 100) * 0.8); });
+  const tint = Math.min(1, damage / 100) * 0.65;
+  if (tint !== damageTint) {
+    damageTint = tint;
+    for (const e of carTints) e.mat.color.copy(e.base).lerp(DAMAGE_RED, tint);
+  }
   if (traffic) traffic.update(dt);
   if (pedestrians) pedestrians.update(dt);
   eventTimer -= dt;
@@ -589,7 +646,6 @@ function animate() {
     scene.add(barrier);
     setTimeout(() => scene.remove(barrier), 30000);
   }
-  for (const c of clouds) { c.position.x += 5 * dt; if (c.position.x > 1500) c.position.x = -1500; }
   for (let i = 0; i < trafficLights.length; i++) {
     const mat = (trafficLights[i].material as THREE.MeshStandardMaterial);
     const green = Math.floor(dayTime * 2 + i) % 2 === 0;
@@ -598,6 +654,7 @@ function animate() {
   }
   composer.render();
 }
+let debugCam: { x: number; y: number; z: number; lx: number; ly: number; lz: number } | null = null;
 const menuEl = document.getElementById("menu");
 const playBtn = document.getElementById("playBtn");
 const carBtn = document.getElementById("carBtn");

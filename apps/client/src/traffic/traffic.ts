@@ -7,6 +7,11 @@ import { prepareVehicle } from "../vehicles/vehicleUtils";
 
 interface AICar { mesh: THREE.Group; waypoints: { x: number; z: number }[]; wi: number; speed: number; }
 
+/** Player car model faces local -z; traffic groups aim local +z at their target. */
+const TRAFFIC_MODELS = ["/assets/vehicles/car.glb", "/assets/vehicles/car_silver.glb", "/assets/vehicles/car_blue.glb"];
+const CAR_SCALE = 2.35;
+const CAR_OFFSET = 0.78;
+
 export class TrafficManager {
   cars: AICar[] = [];
   scene: THREE.Scene;
@@ -26,10 +31,17 @@ export class TrafficManager {
       scene.add(group);
       const car: AICar = { mesh: group, waypoints: [], wi: 0, speed: 8 + Math.random() * 6 };
       this.cars.push(car);
+      // start on a real road point, not at the map origin
+      const r = this.roads[Math.floor(Math.random() * this.roads.length)];
+      if (r && r.coords.length) {
+        const c = r.coords[Math.floor(Math.random() * r.coords.length)];
+        group.position.set(c[0], this.terrain.heightAt(c[0], c[1]) + CAR_OFFSET, c[1]);
+      }
       this.assignRoute(car);
-      loader.load("/assets/vehicles/car.glb", (gltf) => {
+      loader.load(TRAFFIC_MODELS[i % TRAFFIC_MODELS.length], (gltf) => {
         const model = gltf.scene;
-        model.scale.setScalar(1);
+        model.scale.setScalar(CAR_SCALE);
+        model.rotation.y = Math.PI;
         const box = new THREE.Box3().setFromObject(model);
         const center = box.getCenter(new THREE.Vector3());
         model.position.sub(center);
@@ -74,7 +86,7 @@ export class TrafficManager {
       c.mesh.position.x += (dx / dist) * step;
       c.mesh.position.z += (dz / dist) * step;
       const y = this.terrain.heightAt(c.mesh.position.x, c.mesh.position.z);
-      c.mesh.position.y = y + 0.75;
+      c.mesh.position.y = y + CAR_OFFSET;
       c.mesh.rotation.y = Math.atan2(dx, dz);
     }
   }

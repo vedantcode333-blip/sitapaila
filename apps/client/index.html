@@ -6,9 +6,17 @@
     <title>Sitapaila Open World</title>
     <link rel="manifest" href="/manifest.json">
     <style>
-      html, body { margin:0; padding:0; overflow:hidden; background:#000; }
+      html, body { margin:0; padding:0; overflow:hidden; background:#0b0f14; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
       #app { width:100vw; height:100vh; }
-      #hud { position:fixed; top:12px; left:12px; color:#fff; font:14px monospace; z-index:10; pointer-events:none; text-shadow:0 1px 2px #000; }
+      #hud { position:fixed; top:10px; left:10px; max-width:calc(100vw - 20px); box-sizing:border-box; color:#f2f5f7; font:12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; z-index:10; pointer-events:none; text-shadow:0 1px 2px rgba(0,0,0,.85); background:rgba(8,12,16,.55); border:1px solid rgba(255,255,255,.12); padding:6px 10px; border-radius:9px; backdrop-filter:blur(6px); }
+      #menu { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; background:radial-gradient(circle at 50% 40%, rgba(12,18,24,.5), rgba(4,7,10,.86)); color:#fff; z-index:20; }
+      #menu h1 { margin:0 0 4px; font-size:clamp(26px, 7vw, 44px); letter-spacing:.5px; font-weight:700; text-shadow:0 2px 12px rgba(0,0,0,.6); text-align:center; padding:0 12px; }
+      .menu-actions { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+      #menu button { font:inherit; font-size:15px; padding:9px 22px; border-radius:10px; border:1px solid rgba(255,255,255,.3); background:rgba(20,28,36,.82); color:#fff; cursor:pointer; transition:background .15s, transform .15s; }
+      #menu button:hover { background:rgba(52,70,88,.95); transform:translateY(-1px); }
+      #menu button.primary { background:#2f7dd1; border-color:#63a6ee; font-weight:600; padding:10px 36px; }
+      #menu button.primary:hover { background:#3d8de2; }
+      #touch button, #touch2 button { border-radius:10px; border:1px solid rgba(255,255,255,.35); background:rgba(15,20,26,.6); color:#fff; }
     </style>
   </head>
   <body>
@@ -25,10 +33,10 @@
       <button data-key="m" style="width:48px;height:48px;font-size:18px;">M</button>
       <button data-key="h" style="width:48px;height:48px;font-size:18px;">H</button>
     </div>
-    <div id="menu" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,0.7);color:#fff;z-index:20;">
+    <div id="menu">
       <h1>Sitapaila Open World</h1>
-      <button id="playBtn">Play</button>
-      <div style="margin-top:12px;">
+      <button id="playBtn" class="primary">Play</button>
+      <div class="menu-actions">
         <button id="carBtn">Car</button>
         <button id="motoBtn">Motorcycle</button>
       </div>

@@ -15,10 +15,10 @@ function createGroundTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasT
   canvas.width = size; canvas.height = size;
   const ctx = canvas.getContext("2d")!;
   // base grass / soil
-  ctx.fillStyle = "#5d7a3c";
+  ctx.fillStyle = "#4f6237";
   ctx.fillRect(0, 0, size, size);
   // large soft patches of dry soil and darker grass
-  const palette = ["#6e7f3f", "#4e6d33", "#7d7548", "#8a7c54", "#557237"];
+  const palette = ["#5c6a3f", "#42562e", "#6b6648", "#756d4e", "#4a5d35"];
   for (let i = 0; i < 90; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
@@ -110,6 +110,12 @@ export class Terrain {
         colors[idx * 3] = (0.95 + 0.22 * dry) * (1 - 0.3 * rock) + 0.08;
         colors[idx * 3 + 1] = (0.98 - 0.08 * dry) * lush;
         colors[idx * 3 + 2] = (0.85 - 0.22 * dry) * (1 - 0.35 * rock) + 0.05;
+        // large-scale mottling so the grass is not a flat colour
+        const n1 = Math.sin(x * 0.071 + z * 0.113) * 0.5 + Math.sin(x * 0.211 - z * 0.173 + 1.7) * 0.3 + Math.sin(x * 0.031 - z * 0.043 + 4.2) * 0.2;
+        const mott = 1 + n1 * 0.14;
+        colors[idx * 3] *= mott;
+        colors[idx * 3 + 1] *= mott;
+        colors[idx * 3 + 2] *= mott;
       }
     }
     for (let j = 0; j < segZ; j++) {
@@ -134,6 +140,62 @@ export class Terrain {
     });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.receiveShadow = true;
+  }
+
+  /**
+   * Tint the ground under built-up areas to dusty earth, so towns do not look like a green lawn.
+   */
+  applyUrbanTint(buildings: { coords: [number, number][] }[]): void {
+    const m = this.meta;
+    const segX = this.w - 1;
+    const segZ = this.h - 1;
+    const rangeX = m.maxX - m.minX;
+    const rangeZ = m.maxZ - m.minZ;
+    const mask = new Uint8Array(this.w * this.h);
+    for (const b of buildings) {
+      let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
+      for (const c of b.coords) {
+        if (c[0] < minx) minx = c[0];
+        if (c[0] > maxx) maxx = c[0];
+        if (c[1] < minz) minz = c[1];
+        if (c[1] > maxz) maxz = c[1];
+      }
+      if (!isFinite(minx)) continue;
+      const i0 = Math.max(0, Math.floor(((minx - m.minX) / rangeX) * segX) - 1);
+      const i1 = Math.min(segX, Math.ceil(((maxx - m.minX) / rangeX) * segX) + 1);
+      const j0 = Math.max(0, Math.floor(((minz - m.minZ) / rangeZ) * segZ) - 1);
+      const j1 = Math.min(segZ, Math.ceil(((maxz - m.minZ) / rangeZ) * segZ) + 1);
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) mask[j * this.w + i] = 1;
+      }
+    }
+    // soften the mask so the colour change is not blocky on the ~13.5 m terrain grid
+    const weights = new Float32Array(this.w * this.h);
+    for (let j = 0; j < this.h; j++) {
+      for (let i = 0; i < this.w; i++) {
+        let sum = 0, n = 0;
+        for (let dj = -1; dj <= 1; dj++) {
+          const jj = j + dj; if (jj < 0 || jj >= this.h) continue;
+          for (let di = -1; di <= 1; di++) {
+            const ii = i + di; if (ii < 0 || ii >= this.w) continue;
+            sum += mask[jj * this.w + ii]; n++;
+          }
+        }
+        weights[j * this.w + i] = sum / n;
+      }
+    }
+    const colorAttr = this.mesh.geometry.getAttribute("color") as THREE.BufferAttribute;
+    const arr = colorAttr.array as Float32Array;
+    // target multiplier turns the green grass texture into dusty earth
+    const tr = 2.0, tg = 1.42, tb = 1.72;
+    for (let k = 0; k < weights.length; k++) {
+      const f = weights[k] * 0.85;
+      if (f <= 0) continue;
+      arr[k * 3] = arr[k * 3] * (1 - f) + tr * f;
+      arr[k * 3 + 1] = arr[k * 3 + 1] * (1 - f) + tg * f;
+      arr[k * 3 + 2] = arr[k * 3 + 2] * (1 - f) + tb * f;
+    }
+    colorAttr.needsUpdate = true;
   }
 
   heightAt(x: number, z: number): number {

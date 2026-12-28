@@ -1,83 +1,120 @@
 import * as THREE from "three";
 import { Terrain } from "../terrain/terrain";
+import { RoadData, buildRoadRibbons, RibbonPoint } from "./roads";
 
-export interface RoadData { coords: [number, number][]; highway: string; }
-
-function widthFor(h: string): number {
-  if (h === "motorway" || h === "trunk") return 12;
-  if (h === "primary") return 9;
-  if (h === "secondary") return 7;
-  if (h === "tertiary") return 6;
-  if (h === "residential" || h === "living_street") return 4.5;
-  return 5;
-}
-
+/**
+ * Lane markings built from the same ribbon samples as the road mesh, so every
+ * line stays on the asphalt and follows the terrain.
+ */
 export function buildRoadMarkings(roads: RoadData[], terrain: Terrain): THREE.Group {
   const group = new THREE.Group();
-  const center: { x: number; y: number; z: number; ang: number; len: number; yellow: boolean }[] = [];
-  const edges: { x: number; y: number; z: number; ang: number; len: number }[] = [];
-  const spacing = 8;
-  for (const r of roads) {
-    const w = widthFor(r.highway);
-    const hw = w / 2;
-    const isMajor = r.highway === "motorway" || r.highway === "trunk" || r.highway === "primary" || r.highway === "secondary";
-    const isRoad = isMajor || r.highway === "tertiary";
-    if (!isRoad) continue;
-    const pts = r.coords;
-    for (let i = 1; i < pts.length; i++) {
-      const p0 = pts[i - 1], p1 = pts[i];
-      const dx = p1[0] - p0[0], dz = p1[1] - p0[1];
-      const segLen = Math.hypot(dx, dz);
-      if (segLen < 0.5) continue;
-      const ang = Math.atan2(dx, dz);
-      const nx = -dz / segLen, nz = dx / segLen;
-      // dashed centre line for major roads, solid centre for tertiary
-      if (isMajor) {
-        const steps = Math.floor(segLen / spacing);
-        for (let s = 0; s < steps; s++) {
-          const t = (s * spacing + spacing * 0.35) / segLen;
-          if (t > 1) break;
-          const x = p0[0] + dx * t, z = p0[1] + dz * t;
-          center.push({ x, y: terrain.heightAt(x, z) + 0.17, z, ang, len: 3.2, yellow: w >= 7 });
-        }
-      } else {
-        const x = (p0[0] + p1[0]) / 2, z = (p0[1] + p1[1]) / 2;
-        edges.push({ x, y: terrain.heightAt(x, z) + 0.16, z, ang, len: segLen });
+  const whitePos: number[] = [];
+  const whiteIdx: number[] = [];
+  const yellowPos: number[] = [];
+  const yellowIdx: number[] = [];
+  const dashes: { x: number; y: number; z: number; ang: number; len: number }[] = [];
+  const ribbons = buildRoadRibbons(roads, terrain);
+  const LIFT = 0.035;
+
+  // point on the road surface at fraction f toward one edge (side +1 = left/+normal, -1 = right)
+  // and lateral offset lat (metres along the road normal)
+  const pointAt = (p: RibbonPoint, side: number, f: number, lat: number): [number, number, number] => {
+    const ex = side > 0 ? p.lx : p.rx;
+    const ey = side > 0 ? p.ly : p.ry;
+    const ez = side > 0 ? p.lz : p.rz;
+    const x = p.x + (ex - p.x) * f + p.nx * lat;
+    const z = p.z + (ez - p.z) * f + p.nz * lat;
+    const y = p.cy + (ey - p.cy) * f + LIFT;
+    return [x, y, z];
+  };
+  const addQuad = (pos: number[], idx: number[], a: [number, number, number], b: [number, number, number], c: [number, number, number], d: [number, number, number]) => {
+    const i0 = pos.length / 3;
+    pos.push(...a, ...b, ...c, ...d);
+    idx.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
+  };
+  // ribbon strip around a centre line offset: helper adds quads between consecutive samples
+  const addStrip = (pos: number[], idx: number[], pts: RibbonPoint[], at: (p: RibbonPoint) => { l: [number, number, number]; r: [number, number, number] }) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = at(pts[i]), b = at(pts[i + 1]);
+      addQuad(pos, idx, a.l, b.l, b.r, a.r);
+    }
+  };
+
+  for (const rb of ribbons) {
+    const hw = rb.hw;
+    const h = rb.road.highway;
+    const major = h === "primary" || h === "secondary" || h === "trunk" || h === "primary_link" || h === "secondary_link" || h === "trunk_link";
+    const tertiary = h === "tertiary" || h === "tertiary_link";
+    if (!major && !tertiary) continue;
+    const pts = rb.pts;
+
+    // solid white edge lines
+    if (hw * 2 >= 6) {
+      const f = (hw - 0.3) / hw;
+      for (const side of [-1, 1]) {
+        addStrip(whitePos, whiteIdx, pts, (p) => ({
+          l: pointAt(p, side, f, 0.07),
+          r: pointAt(p, side, f, -0.07),
+        }));
       }
-      // edge lines on every major or tertiary road
-      if (w >= 6) {
-        const off = hw - 0.32;
-        for (const sign of [-1, 1]) {
-          const x = (p0[0] + p1[0]) / 2 + nx * off * sign;
-          const z = (p0[1] + p1[1]) / 2 + nz * off * sign;
-          edges.push({ x, y: terrain.heightAt(x, z) + 0.16, z, ang, len: segLen });
+    }
+
+    if (tertiary) {
+      // solid centre line for tertiary roads
+      addStrip(whitePos, whiteIdx, pts, (p) => ({
+        l: pointAt(p, 1, 0, 0.07),
+        r: pointAt(p, 1, 0, -0.07),
+      }));
+    } else {
+      // dashed yellow centre line for major roads
+      const spacing = 9;
+      const dashLen = 3.2;
+      let acc = 0;
+      let nextAt = 1.5;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[i], p1 = pts[i + 1];
+        const segLen = Math.hypot(p1.x - p0.x, p1.z - p0.z);
+        if (segLen < 0.01) continue;
+        while (acc + segLen >= nextAt) {
+          const t = (nextAt - acc) / segLen;
+          const x = p0.x + (p1.x - p0.x) * t, z = p0.z + (p1.z - p0.z) * t;
+          dashes.push({ x, y: terrain.heightAt(x, z) + 0.1 + LIFT + 0.02, z, ang: Math.atan2(p1.x - p0.x, p1.z - p0.z), len: dashLen });
+          nextAt += spacing;
         }
+        acc += segLen;
       }
     }
   }
-  const dummy = new THREE.Object3D();
-  const build = (items: { x: number; y: number; z: number; ang: number; len: number; yellow?: boolean }[], width: number, height: number) => {
-    if (!items.length) return;
-    const white = items.filter((i) => !i.yellow);
-    const yellow = items.filter((i) => i.yellow);
-    for (const [list, color] of [[white, 0xf2f2ee], [yellow, 0xf2c230]] as const) {
-      if (!list.length) continue;
-      const geo = new THREE.BoxGeometry(width, height, 1);
-      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0 });
-      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
-      list.forEach((it, i) => {
-        dummy.position.set(it.x, it.y, it.z);
-        dummy.rotation.set(0, it.ang, 0);
-        dummy.scale.set(1, 1, it.len);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.receiveShadow = true;
-      group.add(mesh);
-    }
+
+  const makeMesh = (pos: number[], idx: number[], color: number) => {
+    if (!idx.length) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    group.add(mesh);
   };
-  build(center, 0.16, 0.02);
-  build(edges, 0.13, 0.02);
+  makeMesh(whitePos, whiteIdx, 0xe8e8e2);
+  makeMesh(yellowPos, yellowIdx, 0xf2c230);
+
+  if (dashes.length) {
+    const geo = new THREE.BoxGeometry(0.15, 0.02, 1);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.6, metalness: 0 });
+    const mesh = new THREE.InstancedMesh(geo, mat, dashes.length);
+    const dummy = new THREE.Object3D();
+    dashes.forEach((d, i) => {
+      dummy.position.set(d.x, d.y, d.z);
+      dummy.rotation.set(0, d.ang, 0);
+      dummy.scale.set(1, 1, d.len);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
   return group;
 }
