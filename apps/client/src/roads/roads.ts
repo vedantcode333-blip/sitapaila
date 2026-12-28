@@ -5,11 +5,79 @@ export interface RoadData { id: number; highway: string; name?: string; coords: 
 
 const CHUNK = 200;
 
+function createAsphaltTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
+  const size = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#2a2a2c";
+  ctx.fillRect(0, 0, size, size);
+  // coarse aggregate
+  for (let i = 0; i < 26000; i++) {
+    const g = 28 + Math.random() * 46;
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const s = 1 + Math.random() * 2.2;
+    ctx.fillStyle = `rgba(${g},${g},${g + 2},0.7)`;
+    ctx.fillRect(x, y, s, s);
+  }
+  // patched repairs
+  for (let i = 0; i < 7; i++) {
+    const x = Math.random() * size, y = Math.random() * size;
+    ctx.fillStyle = `rgba(${18 + Math.random() * 20},${18 + Math.random() * 20},${20 + Math.random() * 20},0.35)`;
+    ctx.fillRect(x, y, 30 + Math.random() * 90, 18 + Math.random() * 60);
+  }
+  // fine cracks
+  ctx.strokeStyle = "rgba(12,12,14,0.55)";
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 22; i++) {
+    let x = Math.random() * size, y = Math.random() * size;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let k = 0; k < 6; k++) {
+      x += (Math.random() - 0.5) * 36;
+      y += (Math.random() - 0.5) * 36;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  // lighter worn wheel bands along the road (u across width)
+  const band = ctx.createLinearGradient(0, 0, size, 0);
+  band.addColorStop(0.0, "rgba(70,70,72,0.25)");
+  band.addColorStop(0.2, "rgba(60,60,62,0.18)");
+  band.addColorStop(0.5, "rgba(20,20,22,0.20)");
+  band.addColorStop(0.8, "rgba(60,60,62,0.18)");
+  band.addColorStop(1.0, "rgba(70,70,72,0.25)");
+  ctx.fillStyle = band;
+  ctx.fillRect(0, 0, size, size);
+
+  const bumpCanvas = document.createElement("canvas");
+  bumpCanvas.width = bumpCanvas.height = size;
+  const bctx = bumpCanvas.getContext("2d")!;
+  bctx.fillStyle = "#808080";
+  bctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 30000; i++) {
+    const g = 90 + Math.random() * 90;
+    bctx.fillStyle = `rgb(${g},${g},${g})`;
+    bctx.fillRect(Math.random() * size, Math.random() * size, 1 + Math.random() * 2, 1 + Math.random() * 2);
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = THREE.ClampToEdgeWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 16;
+  const bump = new THREE.CanvasTexture(bumpCanvas);
+  bump.wrapS = THREE.ClampToEdgeWrapping;
+  bump.wrapT = THREE.RepeatWrapping;
+  return { map, bump };
+}
+
 export function buildRoads(roads: RoadData[], terrain: Terrain): THREE.Group {
-  const chunks = new Map<string, { verts: number[]; idxs: number[]; v: number }>();
+  const chunks = new Map<string, { verts: number[]; uvs: number[]; idxs: number[]; v: number }>();
   const getChunk = (cx: number, cz: number) => {
     const key = `${Math.floor(cx / CHUNK)},${Math.floor(cz / CHUNK)}`;
-    if (!chunks.has(key)) chunks.set(key, { verts: [], idxs: [], v: 0 });
+    if (!chunks.has(key)) chunks.set(key, { verts: [], uvs: [], idxs: [], v: 0 });
     return { key, c: chunks.get(key)! };
   };
   const widthFor = (h: string): number => {
@@ -26,12 +94,15 @@ export function buildRoads(roads: RoadData[], terrain: Terrain): THREE.Group {
     if (pts.length < 2) continue;
     const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
     const cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-    const { key, c } = getChunk(cx, cz);
+    const { c } = getChunk(cx, cz);
     const hw = widthFor(r.highway) / 2;
     const left: number[][] = [];
     const right: number[][] = [];
+    const vCoords: number[] = [];
+    let dist = 0;
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
+      if (i > 0) dist += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
       const prev = pts[Math.max(0, i - 1)];
       const next = pts[Math.min(pts.length - 1, i + 1)];
       const dx = next[0] - prev[0];
@@ -39,9 +110,14 @@ export function buildRoads(roads: RoadData[], terrain: Terrain): THREE.Group {
       const len = Math.hypot(dx, dz) || 1;
       const nx = -dz / len;
       const nz = dx / len;
-      const y = terrain.heightAt(p[0], p[1]) + 0.08;
-      left.push([p[0] + nx * hw, y, p[1] + nz * hw]);
-      right.push([p[0] - nx * hw, y, p[1] - nz * hw]);
+      // sample a few points across the width so the road follows the terrain
+      const yC = terrain.heightAt(p[0], p[1]);
+      const yL = terrain.heightAt(p[0] + nx * hw, p[1] + nz * hw);
+      const yR = terrain.heightAt(p[0] - nx * hw, p[1] - nz * hw);
+      const yLift = 0.12;
+      left.push([p[0] + nx * hw, Math.max(yC, yL) + yLift, p[1] + nz * hw]);
+      right.push([p[0] - nx * hw, Math.max(yC, yR) + yLift, p[1] - nz * hw]);
+      vCoords.push(dist / 14);
     }
     const v0 = c.v;
     for (let i = 0; i < pts.length - 1; i++) {
@@ -53,32 +129,22 @@ export function buildRoads(roads: RoadData[], terrain: Terrain): THREE.Group {
     }
     for (let i = 0; i < pts.length; i++) {
       c.verts.push(...left[i], ...right[i]);
+      c.uvs.push(0, vCoords[i], 1, vCoords[i]);
     }
     c.v += pts.length * 2;
-    // store center on chunk mesh later
   }
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 256; canvas.height = 256;
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#1f1f1f";
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 8000; i++) {
-    const x = Math.random() * 256;
-    const y = Math.random() * 256;
-    const g = 20 + Math.random() * 40;
-    ctx.fillStyle = `rgb(${g},${g},${g})`;
-    ctx.fillRect(x, y, 1, 1);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 6);
-  const mat = new THREE.MeshStandardMaterial({ color: 0x1f1f1f, roughness: 0.85, metalness: 0.05, map: tex });
+  const { map, bump } = createAsphaltTextures();
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 0.92, metalness: 0.02,
+    map, bumpMap: bump, bumpScale: 0.04,
+  });
   const group = new THREE.Group();
   for (const [key, c] of chunks) {
     const [cx, cz] = key.split(",").map(Number);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(c.verts, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(c.uvs, 2));
     geo.setIndex(c.idxs);
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, mat);

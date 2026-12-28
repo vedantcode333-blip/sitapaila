@@ -24,6 +24,8 @@ import { PedestrianManager } from "./pedestrians/pedestrians";
 import { buildWater } from "./water/water";
 import { Navigator } from "./navigation/navigation";
 import { MultiplayerClient } from "./multiplayer/client";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { prepareVehicle, seatRider } from "./vehicles/vehicleUtils";
 
 const app = document.getElementById("app")!;
 const hud = document.getElementById("hud")!;
@@ -45,7 +47,11 @@ document.body.appendChild(VRButton.createButton(renderer));
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87aecd);
-scene.fog = new THREE.Fog(0x87aecd, 200, 2500);
+scene.fog = new THREE.Fog(0x87aecd, 250, 2800);
+// image-based lighting for realistic metal, glass and paint reflections
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.65;
 
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 5000);
 camera.position.set(0, 120, 200);
@@ -54,7 +60,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.target.set(0, 0, 0);
 
-const sun = new THREE.DirectionalLight(0xfff4e0, 1.5);
+const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
 sun.position.set(200, 400, 100);
 sun.castShadow = !isMobile;
 sun.shadow.mapSize.set(2048, 2048);
@@ -65,8 +71,8 @@ sun.shadow.camera.right = 1500;
 sun.shadow.camera.top = 1500;
 sun.shadow.camera.bottom = -1500;
 scene.add(sun);
-scene.add(new THREE.AmbientLight(0xffffff, 0.45));
-scene.add(new THREE.HemisphereLight(0x87ceeb, 0x3a5f2a, 0.5));
+scene.add(new THREE.AmbientLight(0xffffff, 0.25));
+scene.add(new THREE.HemisphereLight(0xb9d9f2, 0x4a5a35, 0.65));
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
@@ -224,6 +230,7 @@ async function load() {
     const cbox = new THREE.Box3().setFromObject(carModel);
     const ccenter = cbox.getCenter(new THREE.Vector3());
     carModel.position.sub(ccenter);
+    prepareVehicle(carModel, "car");
     car.add(carModel);
     } catch (e) { console.error("car model load failed", e); }
 
@@ -234,18 +241,13 @@ async function load() {
     const bbox = new THREE.Box3().setFromObject(bikeModel);
     const bcenter = bbox.getCenter(new THREE.Vector3());
     bikeModel.position.sub(bcenter);
+    prepareVehicle(bikeModel, "bike");
     motorcycle.add(bikeModel);
     // add a CC0 human rider
     try {
       const humanGltf: any = await new Promise((res, rej) => gltfLoader.load("/assets/vehicles/human.glb", res, undefined, rej));
       const humanModel = humanGltf.scene;
-      humanModel.scale.setScalar(0.9);
-      const hbox = new THREE.Box3().setFromObject(humanModel);
-      const hcenter = hbox.getCenter(new THREE.Vector3());
-      humanModel.position.sub(hcenter);
-      humanModel.rotation.x = -Math.PI / 6;
-      humanModel.position.y -= 0.3;
-      humanModel.position.z -= 0.1;
+      seatRider(humanModel);
       motorcycle.add(humanModel);
     } catch (e) { console.error("human model load failed", e); }
   } catch (e) { console.error("bike model load failed", e); }

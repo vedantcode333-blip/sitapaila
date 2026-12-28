@@ -3,6 +3,7 @@ import { Terrain } from "../terrain/terrain";
 import { Navigator } from "../navigation/navigation";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { prepareVehicle } from "../vehicles/vehicleUtils";
 
 interface AICar { mesh: THREE.Group; waypoints: { x: number; z: number }[]; wi: number; speed: number; }
 
@@ -32,6 +33,7 @@ export class TrafficManager {
         const box = new THREE.Box3().setFromObject(model);
         const center = box.getCenter(new THREE.Vector3());
         model.position.sub(center);
+        prepareVehicle(model, "car");
         group.add(model);
       });
     }

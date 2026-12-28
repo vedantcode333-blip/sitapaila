@@ -38,7 +38,7 @@ export async function createPhysics(terrain: Terrain): Promise<PhysicsWorld> {
   const carDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(0, terrain.heightAt(0, 0) + 2, 0).setCcdEnabled(true);
   const carBody = world.createRigidBody(carDesc);
   carBody.lockRotations(true, true);
-  const carCollider = RAPIER.ColliderDesc.cuboid(2, 0.75, 1);
+  const carCollider = RAPIER.ColliderDesc.cuboid(0.9, 0.75, 1.9);
   world.createCollider(carCollider, carBody);
 
   const motoDesc = RAPIER.RigidBodyDesc.dynamic().setTranslation(0, terrain.heightAt(0, 0) + 2, 0).setCcdEnabled(true);
