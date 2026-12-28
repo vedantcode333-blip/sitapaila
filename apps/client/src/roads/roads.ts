@@ -111,12 +111,11 @@ export function buildRoads(roads: RoadData[], terrain: Terrain): THREE.Group {
       const nx = -dz / len;
       const nz = dx / len;
       // sample a few points across the width so the road follows the terrain
-      const yC = terrain.heightAt(p[0], p[1]);
       const yL = terrain.heightAt(p[0] + nx * hw, p[1] + nz * hw);
       const yR = terrain.heightAt(p[0] - nx * hw, p[1] - nz * hw);
-      const yLift = 0.12;
-      left.push([p[0] + nx * hw, Math.max(yC, yL) + yLift, p[1] + nz * hw]);
-      right.push([p[0] - nx * hw, Math.max(yC, yR) + yLift, p[1] - nz * hw]);
+      const yLift = 0.1;
+      left.push([p[0] + nx * hw, yL + yLift, p[1] + nz * hw]);
+      right.push([p[0] - nx * hw, yR + yLift, p[1] - nz * hw]);
       vCoords.push(dist / 14);
     }
     const v0 = c.v;

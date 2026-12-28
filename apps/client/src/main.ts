@@ -524,16 +524,19 @@ function animate() {
     }
     controls.update();
   }
+  // Chunk centers sit at y = 0, but the valley is ~1300 m up. Compare on XZ only.
   if (buildingsGroup) {
     for (const child of buildingsGroup.children as THREE.Mesh[]) {
       const center = child.userData.center as THREE.Vector3;
-      child.visible = camera.position.distanceTo(center) < 1000;
+      const dx = camera.position.x - center.x, dz = camera.position.z - center.z;
+      child.visible = dx * dx + dz * dz < 1000 * 1000;
     }
   }
   if (roadsGroup) {
     for (const child of roadsGroup.children as THREE.Mesh[]) {
       const center = child.userData.center as THREE.Vector3;
-      child.visible = camera.position.distanceTo(center) < 1200;
+      const dx = camera.position.x - center.x, dz = camera.position.z - center.z;
+      child.visible = dx * dx + dz * dz < 1200 * 1200;
     }
   }
   if (navRoute.length > 1) {

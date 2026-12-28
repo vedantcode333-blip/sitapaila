@@ -153,6 +153,11 @@ export class Terrain {
     const h10 = this.heights[j * this.w + i + 1];
     const h01 = this.heights[(j + 1) * this.w + i];
     const h11 = this.heights[(j + 1) * this.w + i + 1];
-    return (h00 * (1 - fu) + h10 * fu) * (1 - fv) + (h01 * (1 - fu) + h11 * fu) * fv;
+    // Match the triangulation used by the terrain mesh (diagonal b-c).
+    // Bilinear interpolation would not match the rendered surface.
+    if (fu + fv <= 1) {
+      return h00 + (h10 - h00) * fu + (h01 - h00) * fv;
+    }
+    return h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
   }
 }
