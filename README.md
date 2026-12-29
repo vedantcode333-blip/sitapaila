@@ -41,6 +41,6 @@ npm run process:data
 ## Landmark coordinates (verified)
 
 - Swayambhunath (Monkey Temple): 27.7149, 85.2904
-- Swayambhu Buddha Park: 27.7161, 85.2839
+- Swayambhu Buddha Park (Amideva Buddha Park, OSM way 1158356596): 27.71616, 85.28428
 - Druk Amitabha Monastery (White Gumba): 27.7257, 85.2612
 - Padma Colony: 27.71696, 85.26544 (Google Maps: Padma Colony Sitapaila)

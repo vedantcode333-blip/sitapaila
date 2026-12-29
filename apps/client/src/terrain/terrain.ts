@@ -63,6 +63,69 @@ function createGroundTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasT
   return { map, bump };
 }
 
+/** True when (x, z) is inside a simple polygon (even-odd rule). */
+export function pointInPolygon(x: number, z: number, poly: [number, number][]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!, b = poly[j]!;
+    if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+  }
+  return inside;
+}
+
+/** Shortest distance from a point to a polygon outline. Zero inside the polygon. */
+export function distanceToPolygon(x: number, z: number, poly: [number, number][]): number {
+  if (pointInPolygon(x, z, poly)) return 0;
+  let best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const ax = poly[j]![0], az = poly[j]![1], bx = poly[i]![0], bz = poly[i]![1];
+    const dx = bx - ax, dz = bz - az;
+    const len2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len2));
+    const d = Math.hypot(x - (ax + dx * t), z - (az + dz * t));
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+/**
+ * Level the ground inside a site polygon to targetY, and blend back to the old
+ * height over `blend` metres outside it. Call this on the raw heights BEFORE the
+ * Terrain mesh is built, so the mesh, physics and heightAt all use the flat ground.
+ */
+export function flattenGround(
+  heights: Float32Array,
+  meta: DemMeta,
+  polygon: [number, number][],
+  targetY: number,
+  blend: number,
+): void {
+  const segX = meta.gridWidth - 1, segZ = meta.gridHeight - 1;
+  const rangeX = meta.maxX - meta.minX, rangeZ = meta.maxZ - meta.minZ;
+  let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
+  for (const p of polygon) {
+    minx = Math.min(minx, p[0]); maxx = Math.max(maxx, p[0]);
+    minz = Math.min(minz, p[1]); maxz = Math.max(maxz, p[1]);
+  }
+  const i0 = Math.max(0, Math.floor(((minx - blend - meta.minX) / rangeX) * segX));
+  const i1 = Math.min(segX, Math.ceil(((maxx + blend - meta.minX) / rangeX) * segX));
+  const j0 = Math.max(0, Math.floor(((minz - blend - meta.minZ) / rangeZ) * segZ));
+  const j1 = Math.min(segZ, Math.ceil(((maxz + blend - meta.minZ) / rangeZ) * segZ));
+  for (let j = j0; j <= j1; j++) {
+    const z = meta.minZ + (j / segZ) * rangeZ;
+    for (let i = i0; i <= i1; i++) {
+      const x = meta.minX + (i / segX) * rangeX;
+      const d = distanceToPolygon(x, z, polygon);
+      if (d >= blend) continue;
+      let w = 1;
+      if (d > 0) { const t = 1 - d / blend; w = t * t * (3 - 2 * t); }
+      const idx = j * meta.gridWidth + i;
+      const h = heights[idx]!;
+      heights[idx] = h + (targetY - h) * w;
+    }
+  }
+}
+
 export class Terrain {
   mesh: THREE.Mesh;
   meta: DemMeta;

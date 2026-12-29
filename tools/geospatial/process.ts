@@ -49,7 +49,7 @@ if (fs.existsSync("data/osm/water_raw.json")) {
 
 const landmarks = [
   { name: "swayambhunath", type: "temple", lat: 27.7149, lon: 85.2904 },
-  { name: "buddha_park", type: "park", lat: 27.7161, lon: 85.2839 },
+  { name: "buddha_park", type: "park", lat: 27.71616, lon: 85.28428 }, // centre of OSM way 1158356596 (Amideva Buddha Park)
   { name: "white_gumba", type: "monastery", lat: 27.7257, lon: 85.2612 },
   { name: "padma_colony", type: "colony", lat: 27.71696, lon: 85.26544 },
 ].map((l) => {

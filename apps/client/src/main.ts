@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { Terrain } from "./terrain/terrain";
+import { Terrain, flattenGround } from "./terrain/terrain";
 import { buildRoads, pickSpawnPoint, DRIVABLE_HIGHWAYS } from "./roads/roads";
 import { buildRoadMarkings } from "./roads/markings";
 import { buildBuildings } from "./buildings/buildings";
 import { buildLandmarks } from "./landmarks/landmarks";
+import { BUDDHA_PARK_FOOTPRINT, BUDDHA_PARK_LEVEL, inParkGrounds } from "./landmarks/sites";
 import { createPhysics, PhysicsWorld } from "./physics/physics";
 import { Minimap } from "./ui/minimap";
 import { MapPanel } from "./ui/mapPanel";
@@ -318,12 +319,14 @@ async function load() {
   }
   const [demMeta, roadsRes, bldRes, lmRes, hmBuf] = loaded;
   const heights = new Float32Array(hmBuf);
+  // level the ground under the Buddha Park to its real footprint before the terrain is built
+  flattenGround(heights, demMeta, BUDDHA_PARK_FOOTPRINT, BUDDHA_PARK_LEVEL, 30);
   terrain = new Terrain(demMeta, heights);
   // Only Sitapaila: 3 km around the world origin.
   const roads = clipRoads(roadsRes.roads);
   const landmarks = lmRes.landmarks.filter((l: any) => insideSitapaila(l.x, l.z));
   // keep the landmark grounds free of houses so the stupa and the park are visible
-  const SITE_CLEARANCE: Record<string, number> = { temple: 62, park: 105, monastery: 62, colony: 48 };
+  const SITE_CLEARANCE: Record<string, number> = { temple: 62, monastery: 62, colony: 48 };
   const buildings = clipAreas(bldRes.buildings).filter((b: any) => {
     let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
     for (const c of b.coords) {
@@ -333,6 +336,8 @@ async function load() {
       if (c[1] > maxz) maxz = c[1];
     }
     const cx = (minx + maxx) / 2, cz = (minz + maxz) / 2;
+    // the whole Buddha Park outline (plus a margin) stays free of houses
+    if (inParkGrounds(cx, cz, 16)) return false;
     return !landmarks.some((lm: any) => Math.hypot(lm.x - cx, lm.z - cz) < (SITE_CLEARANCE[lm.type] ?? 45));
   });
   terrain.applyUrbanTint(buildings);
