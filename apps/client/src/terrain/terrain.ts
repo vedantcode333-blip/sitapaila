@@ -15,7 +15,7 @@ function createGroundTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasT
   canvas.width = size; canvas.height = size;
   const ctx = canvas.getContext("2d")!;
   // base grass / soil
-  ctx.fillStyle = "#4f6237";
+  ctx.fillStyle = "#55613c";
   ctx.fillRect(0, 0, size, size);
   // large soft patches of dry soil and darker grass
   const palette = ["#5c6a3f", "#42562e", "#6b6648", "#756d4e", "#4a5d35"];
@@ -146,7 +146,7 @@ export class Terrain {
     const indices: number[] = [];
     const rangeX = meta.maxX - meta.minX;
     const rangeZ = meta.maxZ - meta.minZ;
-    const tile = 34; // metres per texture tile
+    const tile = 16; // metres per texture tile: more detail up close, less flat green
     const elevRange = meta.maxElev - meta.minElev || 1;
     for (let j = 0; j < this.h; j++) {
       for (let i = 0; i < this.w; i++) {

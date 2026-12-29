@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Terrain, flattenGround } from "./terrain/terrain";
-import { buildRoads, pickSpawnPoint, DRIVABLE_HIGHWAYS } from "./roads/roads";
+import { buildRoads, pickSpawnPoint, DRIVABLE_HIGHWAYS, buildRoadSegGrid, distanceToRoadEdge } from "./roads/roads";
 import { buildRoadMarkings } from "./roads/markings";
 import { buildBuildings } from "./buildings/buildings";
 import { buildLandmarks } from "./landmarks/landmarks";
 import { BUDDHA_PARK_FOOTPRINT, BUDDHA_PARK_LEVEL, inParkGrounds } from "./landmarks/sites";
-import { createPhysics, PhysicsWorld } from "./physics/physics";
+import { createPhysics, addBuildingColliders, PhysicsWorld } from "./physics/physics";
 import { Minimap } from "./ui/minimap";
 import { MapPanel } from "./ui/mapPanel";
 import { buildVegetation } from "./vegetation/vegetation";
@@ -36,8 +36,9 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 const isMobile = /Mobi|Android|iPhone|iPad/i.test(window.navigator.userAgent) || (window.innerWidth < 768 && "ontouchstart" in window);
 renderer.shadowMap.enabled = !isMobile;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = 0.92;
 app.appendChild(renderer.domElement);
 renderer.domElement.setAttribute("role", "img");
 renderer.domElement.setAttribute("aria-label", "Sitapaila 3D open world game view");
@@ -46,7 +47,7 @@ hud.setAttribute("aria-live", "polite");
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87aecd);
-scene.fog = new THREE.Fog(0x87aecd, 250, 2800);
+scene.fog = new THREE.Fog(0xbfd3e0, 300, 2600);
 // image-based lighting for realistic metal, glass and paint reflections
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -72,6 +73,7 @@ sun.shadow.camera.top = 85;
 sun.shadow.camera.bottom = -85;
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.06;
+sun.shadow.radius = 2.5;
 sun.shadow.camera.updateProjectionMatrix();
 scene.add(sun);
 scene.add(sun.target);
@@ -80,9 +82,44 @@ scene.add(ambient);
 const hemi = new THREE.HemisphereLight(0xb9d9f2, 0x4a5a35, 0.45);
 scene.add(hemi);
 
+// Graded sky dome: warm haze at the horizon, deeper blue above, and a small sun glow.
+// A flat background colour is what makes a scene look like a cartoon.
+const skyUniforms = {
+  topColor: { value: new THREE.Color(0x8fb9d9) },
+  horizonColor: { value: new THREE.Color(0xc8d8e2) },
+  sunDir: { value: new THREE.Vector3(0.4, 0.6, 0.3).normalize() },
+};
+const skyDome = new THREE.Mesh(
+  new THREE.SphereGeometry(4200, 32, 20),
+  new THREE.ShaderMaterial({
+    uniforms: skyUniforms,
+    side: THREE.BackSide,
+    depthWrite: false,
+    vertexShader: `varying vec3 vWorld;
+      void main() {
+        vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `uniform vec3 topColor;
+      uniform vec3 horizonColor;
+      uniform vec3 sunDir;
+      varying vec3 vWorld;
+      void main() {
+        vec3 d = normalize(vWorld - cameraPosition);
+        float h = pow(max(d.y, 0.0), 0.72);
+        vec3 c = mix(horizonColor, topColor, h);
+        float glow = pow(max(dot(d, sunDir), 0.0), 180.0);
+        c += vec3(1.0, 0.93, 0.78) * glow * 1.4;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  }),
+);
+skyDome.frustumCulled = false;
+scene.add(skyDome);
+
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.15, 0.4, 0.9);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.07, 0.45, 1.0);
 composer.addPass(bloomPass);
 composer.addPass(new SMAAPass(window.innerWidth, window.innerHeight));
 composer.addPass(new OutputPass());
@@ -177,7 +214,7 @@ function applyState(s: any) {
   damage = s.damage ?? 0;
   maxSpeedBase = s.maxSpeedBase ?? maxSpeedBase;
   dayTime = s.dayTime ?? dayTime;
-  useMotorcycle = !!s.useMotorcycle;
+  // the vehicle comes from the start screen only, a saved state never changes it
   inCar = s.inCar ?? true;
   car.visible = !useMotorcycle;
   motorcycle.position.copy(car.position);
@@ -206,6 +243,8 @@ function snapCameraBehindVehicle() {
 
 /** Move the rider to the other vehicle in place, keep the heading, and reset the camera. */
 function switchVehicle(toMotorcycle: boolean) {
+  // locked for the whole session once the game has started
+  if (vehicleLocked) return;
   if (toMotorcycle === useMotorcycle) return;
   useMotorcycle = toMotorcycle;
   carSpeed = 0;
@@ -324,6 +363,8 @@ async function load() {
   terrain = new Terrain(demMeta, heights);
   // Only Sitapaila: 3 km around the world origin.
   const roads = clipRoads(roadsRes.roads);
+  // segment grid, so a building can check the road close to it only
+  const roadGrid = buildRoadSegGrid(roads);
   const landmarks = lmRes.landmarks.filter((l: any) => insideSitapaila(l.x, l.z));
   // keep the landmark grounds free of houses so the stupa and the park are visible
   const SITE_CLEARANCE: Record<string, number> = { temple: 62, monastery: 62, colony: 48 };
@@ -338,12 +379,16 @@ async function load() {
     const cx = (minx + maxx) / 2, cz = (minz + maxz) / 2;
     // the whole Buddha Park outline (plus a margin) stays free of houses
     if (inParkGrounds(cx, cz, 16)) return false;
+    // no house may sit on, or too close to, the asphalt
+    if (distanceToRoadEdge(roadGrid, minx, minz, maxx, maxz) < 0.6) return false;
     return !landmarks.some((lm: any) => Math.hypot(lm.x - cx, lm.z - cz) < (SITE_CLEARANCE[lm.type] ?? 45));
   });
   terrain.applyUrbanTint(buildings);
   scene.add(terrain.mesh);
   spawnPoint = pickSpawnPoint(roads, buildings);
   physics = await createPhysics(terrain, spawnPoint);
+  // solid walls: buildings near a road block the car instead of letting it drive through
+  addBuildingColliders(physics.world, buildings, terrain, roads);
   mp = new MultiplayerClient(scene, (p) => {
     if (p.x === 0 && p.z === 0) return; // server default before the first save
     const py = Math.max(p.y, terrain!.heightAt(p.x, p.z) + (useMotorcycle ? MOTO_OFFSET : CAR_OFFSET));
@@ -433,6 +478,10 @@ async function load() {
     bounds: minimapBounds,
     player: () => ({ x: car.position.x, z: car.position.z, yaw: carYaw }),
     onStart: (x: number, z: number, yaw: number) => {
+      if (!vehicleLocked) {
+        switchVehicle(selectedVehicle === "motorcycle");
+        vehicleLocked = true;
+      }
       teleportTo(x, z, yaw);
       if (!started) {
         started = true;
@@ -486,6 +535,14 @@ const headlights: THREE.SpotLight[] = [];
 let carSpeed = 0;
 let carYaw = 0;
 let inCar = true;
+// steering and suspension state, used by the vehicle model
+let steerAngle = 0;
+let bodyRoll = 0;
+let bodyPitch = 0;
+/** Vehicle picked on the start screen. It cannot change until the page reloads. */
+type VehicleKind = "car" | "motorcycle";
+let selectedVehicle: VehicleKind = "car";
+let vehicleLocked = false;
 const player = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 1.2, 8, 16), new THREE.MeshStandardMaterial({ color: 0x2244aa }));
 player.visible = false;
 scene.add(player);
@@ -558,9 +615,6 @@ window.addEventListener("keydown", (e) => {
       navDestIndex++;
       navigateTo(lm.x, lm.z);
     }
-  }
-  if (e.key.toLowerCase() === "m") {
-    switchVehicle(!useMotorcycle);
   }
   if (e.key.toLowerCase() === "f") {
     if (inCar) {
@@ -640,9 +694,13 @@ function animate() {
   ambient.intensity = 0.08 + 0.14 * daylight;
   hemi.intensity = 0.12 + 0.34 * daylight;
   scene.environmentIntensity = 0.18 + 0.28 * daylight;
-  const sky = new THREE.Color().lerpColors(new THREE.Color(0x070b1e), new THREE.Color(0x87aecd), daylight);
-  scene.background = sky;
-  scene.fog = new THREE.Fog(sky, 200 + 50 * daylight, 2500);
+  const skyDay = new THREE.Color(0x7fb0d6), skyNight = new THREE.Color(0x060a18);
+  const horizonDay = new THREE.Color(0xc9dae5), horizonNight = new THREE.Color(0x0e1728);
+  skyUniforms.topColor.value.copy(skyNight).lerp(skyDay, daylight);
+  skyUniforms.horizonColor.value.copy(horizonNight).lerp(horizonDay, daylight);
+  skyUniforms.sunDir.value.copy(sun.position).sub(focus).normalize();
+  skyDome.position.set(camera.position.x, 0, camera.position.z);
+  scene.fog = new THREE.Fog(skyUniforms.horizonColor.value.clone(), 260 + 70 * daylight, 2400);
   const night = daylight < 0.2;
   for (const hl of headlights) hl.intensity = night ? 2 : 0;
   if (streetLamps) {
@@ -662,39 +720,71 @@ function animate() {
     const body = useMotorcycle ? physics.motorcycleBody : physics.carBody;
     if (inCar) {
       const maxSpeed = maxSpeedBase;
-      const grip = rainEnabled ? 0.6 : 1;
+      const grip = rainEnabled ? 0.62 : 1;
+      const topSpeed = maxSpeed * grip;
       // about three minutes per tank at full speed
       fuel = Math.max(0, fuel - (0.05 + Math.abs(carSpeed) * 0.012) * dt);
-    // refuel at any landmark
-    for (const lm of landmarkList) {
-      if (Math.abs(lm.x - car.position.x) < 40 && Math.abs(lm.z - car.position.z) < 40) { fuel = 100; break; }
-    }
-    // calm town driving: about 4 s from 0 to 50 km/h, and steering that scales with speed
-    if (keys["w"] && fuel > 0) carSpeed = Math.min(maxSpeed * grip, carSpeed + 6.5 * grip * dt);
-      else if (keys["s"]) carSpeed = Math.max(-maxSpeed * 0.4 * grip, carSpeed - 11 * grip * dt);
-      else carSpeed *= Math.exp(-dt * 2.4);
-      const steer = (keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0);
-      const steerGrip = Math.min(1, Math.abs(carSpeed) / 7);
-      carYaw += steer * 1.45 * dt * steerGrip * (carSpeed < 0 ? -1 : 1);
+      // refuel at any landmark
+      for (const lm of landmarkList) {
+        if (Math.abs(lm.x - car.position.x) < 40 && Math.abs(lm.z - car.position.z) < 40) { fuel = 100; break; }
+      }
+      // slope under the wheels: uphill slows the car, downhill speeds it up
+      const fx0 = -Math.sin(carYaw), fz0 = -Math.cos(carYaw);
+      const slopeReach = 4.5;
+      const hAhead = terrain ? terrain.heightAt(car.position.x + fx0 * slopeReach, car.position.z + fz0 * slopeReach) : 0;
+      const hBehind = terrain ? terrain.heightAt(car.position.x - fx0 * slopeReach, car.position.z - fz0 * slopeReach) : 0;
+      const slope = (hAhead - hBehind) / (2 * slopeReach);
+      // engine curve: strong at low speed, weak near the top speed
+      if (fuel > 0 && keys["w"]) {
+        const fade = 1 - Math.min(1, Math.abs(carSpeed) / Math.max(1, topSpeed));
+        carSpeed += (useMotorcycle ? 8.6 : 6.2) * grip * (0.3 + 0.7 * fade) * dt;
+      } else if (keys["s"]) {
+        if (carSpeed > 0.4) carSpeed -= (useMotorcycle ? 13 : 11) * grip * dt;
+        else carSpeed = Math.max(-topSpeed * 0.33, carSpeed - 3.4 * grip * dt);
+      } else {
+        carSpeed *= Math.exp(-dt * 0.7);
+        if (Math.abs(carSpeed) < 0.12) carSpeed = 0;
+      }
+      // gravity along the slope plus air drag
+      carSpeed -= 9.81 * slope * dt * 0.55;
+      carSpeed -= Math.sign(carSpeed) * 0.0006 * carSpeed * carSpeed * dt;
+      carSpeed = Math.max(-topSpeed * 0.4, Math.min(topSpeed, carSpeed));
+      // bicycle steering: the turn rate falls as the speed rises
+      const steerInput = (keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0);
+      const maxSteer = (useMotorcycle ? 0.55 : 0.62) / (1 + Math.abs(carSpeed) * 0.055);
+      steerAngle += (steerInput * maxSteer - steerAngle) * Math.min(1, dt * 9);
+      const wheelbase = useMotorcycle ? 1.45 : 2.65;
+      const yawRate = (carSpeed / wheelbase) * Math.tan(steerAngle);
+      carYaw += yawRate * dt;
       body.setRotation({ x: 0, y: Math.sin(carYaw / 2), z: 0, w: Math.cos(carYaw / 2) }, true);
       const fx = -Math.sin(carYaw);
       const fz = -Math.cos(carYaw);
       body.setLinvel({ x: fx * carSpeed, y: 0, z: fz * carSpeed }, true);
+      const beforeX = car.position.x, beforeZ = car.position.z;
       const t = body.translation();
+      // a wall stops the car: when the body hardly moved, lose the speed
+      const moved = Math.hypot(t.x - beforeX, t.z - beforeZ);
+      const wanted = Math.abs(carSpeed) * dt;
+      if (wanted > 0.02 && moved < wanted * 0.45) carSpeed *= 0.25;
       const terrainY = terrain ? terrain.heightAt(t.x, t.z) : t.y;
       const offsetY = useMotorcycle ? MOTO_OFFSET : CAR_OFFSET;
       body.setTranslation({ x: t.x, y: terrainY + offsetY, z: t.z }, true);
-      const r = body.rotation();
       car.position.set(t.x, terrainY + offsetY, t.z);
-      car.quaternion.set(r.x, r.y, r.z, r.w);
+      // body pitch on a slope and lean in a turn
+      const targetRoll = Math.max(-0.11, Math.min(0.11, -yawRate * Math.abs(carSpeed) * 0.03));
+      const targetPitch = Math.max(-0.1, Math.min(0.1, Math.atan(slope) * 0.8 * (carSpeed < 0 ? -1 : 1)));
+      bodyRoll += (targetRoll - bodyRoll) * Math.min(1, dt * 6);
+      bodyPitch += (targetPitch - bodyPitch) * Math.min(1, dt * 6);
+      car.quaternion.setFromEuler(new THREE.Euler(bodyPitch, carYaw, bodyRoll, "YXZ"));
   car.visible = !useMotorcycle;
       motorcycle.position.copy(car.position);
       motorcycle.quaternion.copy(car.quaternion);
       motorcycle.visible = useMotorcycle;
 
       if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
-      if (mp) mp.update(dt, car.position, carYaw);
-      hud.textContent = "Speed " + (Math.abs(carSpeed) * 3.6).toFixed(0) + " km/h | Fuel " + fuel.toFixed(0) + "% | Damage " + damage.toFixed(0) + " | Limit " + (maxSpeedBase * 3.6).toFixed(0) + " km/h" + (navPrompt ? " | Nav " + navPrompt : "") + (missionActive ? " | Mission " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score " + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | WASD drive · R reset · M car/bike · G map · F exit · H repair · O mission · N nav";
+      if (mp) mp.update(dt, car.position, carYaw, useMotorcycle ? "motorcycle" : "car");
+      hud.textContent = "Speed " + (Math.abs(carSpeed) * 3.6).toFixed(0) + " km/h | Fuel " + fuel.toFixed(0) + "% | Damage " + damage.toFixed(0) + " | Limit " + (maxSpeedBase * 3.6).toFixed(0) + " km/h" + (navPrompt ? " | Nav " + navPrompt : "") + (missionActive ? " | Mission " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score " + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | WASD drive · R reset · G map · F exit · H repair · O mission · N nav";
+      updateSpeedo(Math.abs(carSpeed) * 3.6, maxSpeedBase * 3.6, carSpeed < -0.3 ? "R" : "D");
       if (firstPerson) {
         cameraSnapped = false;
         const forward = new THREE.Vector3(-Math.sin(carYaw), 0, -Math.cos(carYaw));
@@ -716,6 +806,7 @@ function animate() {
       const terrainH = terrain ? terrain.heightAt(player.position.x, player.position.z) : player.position.y;
       player.position.y = terrainH + 1;
       hud.textContent = "On foot | Fuel " + fuel.toFixed(0) + "% | Damage " + damage.toFixed(0) + (navPrompt ? " | Nav " + navPrompt : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | WASD walk · F enter (near car)";
+      updateSpeedo(0, maxSpeedBase * 3.6, "P");
       updateChaseCamera(dt, player.position, carYaw);
     }
     controls.update();
@@ -802,32 +893,68 @@ const menuEl = document.getElementById("menu");
 const playBtn = document.getElementById("playBtn");
 const carBtn = document.getElementById("carBtn");
 const motoBtn = document.getElementById("motoBtn");
-if (playBtn) playBtn.addEventListener("click", () => { started = true; if (menuEl) menuEl.style.display = "none"; audio.start(); });
-if (carBtn) carBtn.addEventListener("click", () => switchVehicle(false));
-if (motoBtn) motoBtn.addEventListener("click", () => switchVehicle(true));
+function pickVehicle(kind: VehicleKind) {
+  if (vehicleLocked) return;
+  selectedVehicle = kind;
+  carBtn?.classList.toggle("selected", kind === "car");
+  motoBtn?.classList.toggle("selected", kind === "motorcycle");
+}
+
+const speedArc = document.getElementById("speedArc") as SVGPathElement | null;
+const needle = document.getElementById("needle");
+const spNum = document.getElementById("spNum");
+const spLimit = document.getElementById("spLimit");
+
+/** Drive the speed dial: needle, arc, number, limit and gear letter. */
+function updateSpeedo(kmh: number, limit: number, gear: string) {
+  const maxScale = Math.max(30, limit * 1.6);
+  const frac = Math.max(0, Math.min(1, kmh / maxScale));
+  if (needle) needle.setAttribute("transform", "rotate(" + (-90 + frac * 180).toFixed(2) + " 60 62)");
+  if (speedArc) {
+    speedArc.setAttribute("stroke-dasharray", (frac * 100).toFixed(1) + " 100");
+    speedArc.setAttribute("stroke", kmh > limit + 0.5 ? "#ff5a4d" : "#5ad1ff");
+  }
+  if (spNum) spNum.textContent = kmh.toFixed(0);
+  if (spLimit) spLimit.textContent = "LIMIT " + limit.toFixed(0) + " · " + gear;
+}
+
+if (carBtn) carBtn.addEventListener("click", () => pickVehicle("car"));
+if (motoBtn) motoBtn.addEventListener("click", () => pickVehicle("motorcycle"));
+if (playBtn) playBtn.addEventListener("click", () => {
+  if (!vehicleLocked) {
+    switchVehicle(selectedVehicle === "motorcycle");
+    vehicleLocked = true;
+  }
+  started = true;
+  if (menuEl) menuEl.style.display = "none";
+  audio.start();
+});
 const mapBtn = document.getElementById("mapBtn");
 if (mapBtn) mapBtn.addEventListener("click", () => { if (mapPanel) mapPanel.open(); else hud.textContent = "Map is loading..."; });
 
 const touchEl = document.getElementById("touch");
 const touch2El = document.getElementById("touch2");
 if ("ontouchstart" in window) {
-  if (touchEl) touchEl.style.display = "block";
-  if (touch2El) touch2El.style.display = "block";
+  if (touchEl) touchEl.style.display = "grid";
+  if (touch2El) touch2El.style.display = "flex";
 }
 document.querySelectorAll("#touch button, #touch2 button").forEach((btn) => {
   const key = btn.getAttribute("data-key");
   if (!key) return;
-  btn.addEventListener("touchstart", (e) => {
+  const press = (e: Event) => {
     e.preventDefault();
-    if (key === "f" || key === "m" || key === "p") {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key }));
-    } else {
-      keys[key] = true;
-    }
-  });
-  btn.addEventListener("touchend", () => {
-    if (!(key === "f" || key === "m" || key === "p")) keys[key] = false;
-  });
+    btn.classList.add("pressed");
+    if (key === "f" || key === "h") window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+    else keys[key] = true;
+  };
+  const release = () => {
+    btn.classList.remove("pressed");
+    if (key !== "f" && key !== "h") keys[key] = false;
+  };
+  btn.addEventListener("pointerdown", press);
+  btn.addEventListener("pointerup", release);
+  btn.addEventListener("pointercancel", release);
+  btn.addEventListener("pointerleave", release);
 });
 
 if ("serviceWorker" in window.navigator) { window.navigator.serviceWorker.register("/sw.js").catch(() => {}); }

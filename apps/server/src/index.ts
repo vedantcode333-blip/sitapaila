@@ -34,7 +34,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS saves (
   updated_at INTEGER NOT NULL
 )`);
 
-interface PlayerState { id: string; room: string; name: string; x: number; y: number; z: number; yaw: number; lastT: number; }
+interface PlayerState { id: string; room: string; name: string; x: number; y: number; z: number; yaw: number; kind: "car" | "motorcycle"; lastT: number; }
+
+function safeKind(v: any): "car" | "motorcycle" { return v === "motorcycle" ? "motorcycle" : "car"; }
 
 const players = new Map<string, PlayerState>();
 const rooms = new Map<string, Set<string>>();
@@ -52,7 +54,7 @@ function clamp(v: number, min: number, max: number) { return Math.max(min, Math.
 
 io.on("connection", (socket) => {
   let room = "world";
-  let state: PlayerState = { id: socket.id, room, name: "Player", x: 0, y: 0, z: 0, yaw: 0, lastT: Date.now() };
+  let state: PlayerState = { id: socket.id, room, name: "Player", x: 0, y: 0, z: 0, yaw: 0, kind: "car", lastT: Date.now() };
 
   socket.on("hello", (clientId: string, requestedRoom?: string, name?: string) => {
     if (requestedRoom && typeof requestedRoom === "string") room = requestedRoom.slice(0, 32);
@@ -60,10 +62,10 @@ io.on("connection", (socket) => {
     try { upsertProfile.run(clientId, safeName, Date.now()); } catch {}
     const row = loadStmt.get(clientId) as { room: string; x: number; y: number; z: number; yaw: number } | undefined;
     if (row) {
-      state = { id: socket.id, room: row.room || room, name: safeName, x: row.x, y: row.y, z: row.z, yaw: row.yaw, lastT: Date.now() };
+      state = { id: socket.id, room: row.room || room, name: safeName, x: row.x, y: row.y, z: row.z, yaw: row.yaw, kind: "car", lastT: Date.now() };
       room = state.room;
     } else {
-      state = { id: socket.id, room, name: safeName, x: 0, y: 0, z: 0, yaw: 0, lastT: Date.now() };
+      state = { id: socket.id, room, name: safeName, x: 0, y: 0, z: 0, yaw: 0, kind: "car", lastT: Date.now() };
     }
     players.set(socket.id, state);
     socket.join(room);
@@ -88,6 +90,7 @@ io.on("connection", (socket) => {
     p.y = clamp(data.y, -100, 10000);
     p.z = clamp(data.z, -10000, 10000);
     p.yaw = typeof data.yaw === "number" ? data.yaw : p.yaw;
+    p.kind = safeKind(data.kind);
     p.lastT = now;
     socket.to(p.room).emit("player:update", { ...p });
   });

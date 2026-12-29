@@ -23,6 +23,73 @@ export function roadWidth(h: string): number {
 
 export interface SpawnPoint { x: number; z: number; yaw: number; }
 
+/** One road centre-line segment with the half width of the asphalt at that road. */
+export interface RoadSeg { ax: number; az: number; bx: number; bz: number; half: number; }
+export interface RoadSegGrid { cell: number; cells: Map<string, RoadSeg[]>; }
+
+/** Bucket every drivable road segment into square cells, so a building can look at its own area only. */
+export function buildRoadSegGrid(roads: RoadData[], cell = 40): RoadSegGrid {
+  const cells = new Map<string, RoadSeg[]>();
+  for (const r of roads) {
+    if (!DRIVABLE_HIGHWAYS.has(r.highway) || !Array.isArray(r.coords)) continue;
+    const half = roadWidth(r.highway) / 2;
+    for (let i = 1; i < r.coords.length; i++) {
+      const a = r.coords[i - 1], b = r.coords[i];
+      if (!a || !b) continue;
+      const seg: RoadSeg = { ax: a[0], az: a[1], bx: b[0], bz: b[1], half };
+      const pad = half + 0.5;
+      const gx0 = Math.floor((Math.min(a[0], b[0]) - pad) / cell);
+      const gx1 = Math.floor((Math.max(a[0], b[0]) + pad) / cell);
+      const gz0 = Math.floor((Math.min(a[1], b[1]) - pad) / cell);
+      const gz1 = Math.floor((Math.max(a[1], b[1]) + pad) / cell);
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gz = gz0; gz <= gz1; gz++) {
+          const k = gx + "," + gz;
+          let arr = cells.get(k);
+          if (!arr) { arr = []; cells.set(k, arr); }
+          arr.push(seg);
+        }
+      }
+    }
+  }
+  return { cell, cells };
+}
+
+/** Shortest distance from a point to a box outline (0 inside the box). */
+function pointBoxDist(x: number, z: number, minx: number, minz: number, maxx: number, maxz: number): number {
+  const dx = Math.max(minx - x, 0, x - maxx);
+  const dz = Math.max(minz - z, 0, z - maxz);
+  return Math.hypot(dx, dz);
+}
+
+/**
+ * Free space between a building box and the edge of the nearest asphalt.
+ * A negative value means the box reaches over the road surface.
+ */
+export function distanceToRoadEdge(grid: RoadSegGrid, minx: number, minz: number, maxx: number, maxz: number): number {
+  let best = Infinity;
+  const { cell, cells } = grid;
+  const gx0 = Math.floor(minx / cell), gx1 = Math.floor(maxx / cell);
+  const gz0 = Math.floor(minz / cell), gz1 = Math.floor(maxz / cell);
+  for (let gx = gx0; gx <= gx1; gx++) {
+    for (let gz = gz0; gz <= gz1; gz++) {
+      const arr = cells.get(gx + "," + gz);
+      if (!arr) continue;
+      for (const s of arr) {
+        // sample the segment; enough for a box test on short OSM segments
+        for (let k = 0; k <= 4; k++) {
+          const t = k / 4;
+          const px = s.ax + (s.bx - s.ax) * t;
+          const pz = s.az + (s.bz - s.az) * t;
+          const d = pointBoxDist(px, pz, minx, minz, maxx, maxz) - s.half;
+          if (d < best) best = d;
+        }
+      }
+    }
+  }
+  return best;
+}
+
 /**
  * Choose a start point on a main road. Prefer a point near the map centre that
  * has free space around it, so the car does not start inside a building.
