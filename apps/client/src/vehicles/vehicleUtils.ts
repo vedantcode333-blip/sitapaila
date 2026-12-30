@@ -59,20 +59,75 @@ export function fitCarModel(model: THREE.Object3D, groundOffset: number): void {
 }
 
 /**
- * Tune an imported GLB vehicle model: keep its PBR textures, add environment
- * reflections, sharpen textures and make it cast and receive shadows.
+ * Tune one vehicle material. Car paint becomes glossy clearcoat paint, glass becomes
+ * dark and smooth, chrome becomes a mirror and rubber becomes matte.
  */
-export function prepareVehicle(model: THREE.Object3D, _kind?: "car" | "bike") {
+function tuneVehicleMaterial(mat: THREE.Material, kind?: "car" | "bike"): THREE.Material {
+  const m = mat as THREE.MeshStandardMaterial;
+  if (kind === "car" && m.name === "Body_Color") {
+    // clearcoat paint: a glossy clear layer over a metallic colour base, like a real car
+    const paint = new THREE.MeshPhysicalMaterial({
+      name: m.name,
+      color: m.color.clone(),
+      metalness: 0.5,
+      roughness: 0.34,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      envMapIntensity: 1.45,
+      side: m.side,
+    });
+    m.dispose();
+    return paint;
+  }
+  if (kind === "car" && (m.name === "Glass_Gray" || m.name === "Projector_Glass")) {
+    // dark glass reflects the sky but is not metal
+    m.color.set(0x0d1319);
+    m.roughness = 0.06;
+    m.metalness = 0.0;
+    m.envMapIntensity = 1.6;
+    m.transparent = true;
+    m.opacity = Math.min(m.opacity, 0.62);
+  } else if (m.name === "Tires") {
+    m.roughness = 0.92;
+    m.metalness = 0.0;
+    m.envMapIntensity = 0.35;
+  } else if (m.name === "metal_chrome") {
+    m.roughness = 0.08;
+    m.metalness = 1.0;
+    m.envMapIntensity = 1.35;
+  } else {
+    m.envMapIntensity = 0.9;
+  }
+  return m;
+}
+
+/**
+ * Tune an imported GLB vehicle model: keep its PBR textures, add environment
+ * reflections, upgrade the car paint, sharpen textures and make it cast and receive shadows.
+ */
+export function prepareVehicle(model: THREE.Object3D, kind?: "car" | "bike") {
+  // materials can be shared by many meshes: convert each one only once
+  const converted = new Map<THREE.Material, THREE.Material>();
+  const convert = (mat: THREE.Material) => {
+    let done = converted.get(mat);
+    if (!done) {
+      done = tuneVehicleMaterial(mat, kind);
+      converted.set(mat, done);
+    }
+    return done;
+  };
   model.traverse((o: any) => {
     if (!o.isMesh && !o.isInstancedMesh) return;
     o.castShadow = true;
     o.receiveShadow = true;
     if (o.geometry) o.geometry.computeBoundingSphere();
-    const mats: THREE.Material[] = Array.isArray(o.material) ? o.material : [o.material];
-    for (const mat of mats) {
+    const isArray = Array.isArray(o.material);
+    const mats: THREE.Material[] = isArray ? o.material : [o.material];
+    const tuned = mats.map((mat) => (mat ? convert(mat) : mat));
+    if (tuned.some((mat, i) => mat !== mats[i])) o.material = isArray ? tuned : tuned[0];
+    for (const mat of tuned) {
       if (!mat) continue;
       const m = mat as THREE.MeshStandardMaterial;
-      m.envMapIntensity = 0.9;
       for (const key of ["map", "normalMap", "roughnessMap", "metalnessMap"] as const) {
         const t = (m as any)[key] as THREE.Texture | undefined;
         if (t) {
@@ -83,4 +138,45 @@ export function prepareVehicle(model: THREE.Object3D, _kind?: "car" | "bike") {
       m.needsUpdate = true;
     }
   });
+}
+
+let shadowTexture: THREE.CanvasTexture | null = null;
+
+/** Soft dark oval texture that sits under a vehicle. */
+function contactShadowTexture(): THREE.CanvasTexture {
+  if (shadowTexture) return shadowTexture;
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  const g = ctx.createRadialGradient(size / 2, size / 2, size * 0.1, size / 2, size / 2, size * 0.5);
+  g.addColorStop(0, "rgba(0,0,0,0.9)");
+  g.addColorStop(0.55, "rgba(0,0,0,0.55)");
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  shadowTexture = new THREE.CanvasTexture(canvas);
+  return shadowTexture;
+}
+
+/**
+ * Soft blob shadow that grounds a vehicle on the road. The plane lies flat under the
+ * vehicle (local y given by the caller, just above the road) and turns with it.
+ */
+export function createContactShadow(width: number, length: number, y: number, opacity = 0.6): THREE.Mesh {
+  const material = new THREE.MeshBasicMaterial({
+    map: contactShadowTexture(),
+    color: 0x000000,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, length), material);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = y;
+  mesh.renderOrder = 1;
+  return mesh;
 }

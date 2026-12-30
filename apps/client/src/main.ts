@@ -13,18 +13,14 @@ import { buildVegetation } from "./vegetation/vegetation";
 import { buildStreetlights } from "./props/props";
 import { AudioEngine } from "./audio/audio";
 import { TrafficManager } from "./traffic/traffic";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { prepareVehicle, setupVehicleLoader, fitCarModel } from "./vehicles/vehicleUtils";
+import { SkyLighting } from "./rendering/skyLight";
+import { createPostChain } from "./rendering/postChain";
+import { prepareVehicle, setupVehicleLoader, fitCarModel, createContactShadow } from "./vehicles/vehicleUtils";
 import { t, setLang, lang } from "./i18n/i18n";
 import { PedestrianManager } from "./pedestrians/pedestrians";
 import { buildWater } from "./water/water";
 import { Navigator } from "./navigation/navigation";
 import { MultiplayerClient } from "./multiplayer/client";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 const app = document.getElementById("app")!;
 const hud = document.getElementById("hud")!;
@@ -36,7 +32,7 @@ const isMobile = /Mobi|Android|iPhone|iPad/i.test(window.navigator.userAgent) ||
 renderer.shadowMap.enabled = !isMobile;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.92;
+renderer.toneMappingExposure = 0.64;
 app.appendChild(renderer.domElement);
 renderer.domElement.setAttribute("role", "img");
 renderer.domElement.setAttribute("aria-label", "Sitapaila 3D open world game view");
@@ -44,12 +40,8 @@ hud.setAttribute("role", "status");
 hud.setAttribute("aria-live", "polite");
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87aecd);
-scene.fog = new THREE.Fog(0xbfd3e0, 300, 2600);
-// image-based lighting for realistic metal, glass and paint reflections
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.55;
+// real sky light: a physical sky, matching reflection map and matching fog (see rendering/skyLight.ts)
+const skyLighting = new SkyLighting(renderer, scene, isMobile);
 
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 5000);
 camera.position.set(0, 120, 200);
@@ -80,47 +72,9 @@ scene.add(ambient);
 const hemi = new THREE.HemisphereLight(0xb9d9f2, 0x4a5a35, 0.45);
 scene.add(hemi);
 
-// Graded sky dome: warm haze at the horizon, deeper blue above, and a small sun glow.
-// A flat background colour is what makes a scene look like a cartoon.
-const skyUniforms = {
-  topColor: { value: new THREE.Color(0x8fb9d9) },
-  horizonColor: { value: new THREE.Color(0xc8d8e2) },
-  sunDir: { value: new THREE.Vector3(0.4, 0.6, 0.3).normalize() },
-};
-const skyDome = new THREE.Mesh(
-  new THREE.SphereGeometry(4200, 32, 20),
-  new THREE.ShaderMaterial({
-    uniforms: skyUniforms,
-    side: THREE.BackSide,
-    depthWrite: false,
-    vertexShader: `varying vec3 vWorld;
-      void main() {
-        vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: `uniform vec3 topColor;
-      uniform vec3 horizonColor;
-      uniform vec3 sunDir;
-      varying vec3 vWorld;
-      void main() {
-        vec3 d = normalize(vWorld - cameraPosition);
-        float h = pow(max(d.y, 0.0), 0.72);
-        vec3 c = mix(horizonColor, topColor, h);
-        float glow = pow(max(dot(d, sunDir), 0.0), 180.0);
-        c += vec3(1.0, 0.93, 0.78) * glow * 1.4;
-        gl_FragColor = vec4(c, 1.0);
-      }`,
-  }),
-);
-skyDome.frustumCulled = false;
-scene.add(skyDome);
-
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.07, 0.45, 1.0);
-composer.addPass(bloomPass);
-composer.addPass(new SMAAPass(window.innerWidth, window.innerHeight));
-composer.addPass(new OutputPass());
+const composer = createPostChain(renderer, scene, camera, isMobile);
+// first sky and reflection bake, so the start screen already has the real sky
+skyLighting.update(new THREE.Vector3(0.35, 0.75, 0.25).normalize(), camera.position, 0.8, 0);
 
 let terrain: Terrain | null = null;
 let physics: PhysicsWorld | null = null;
@@ -531,6 +485,8 @@ let carSpin = 0;
 // car
 const car = new THREE.Group();
 scene.add(car);
+// soft shadow blob under the car, on top of the sun shadow
+car.add(createContactShadow(2.35, 5.1, -CAR_OFFSET + 0.05, 0.62));
 const headlights: THREE.SpotLight[] = [];
   for (const side of [-1, 1]) {
   const hl = new THREE.SpotLight(0xffffff, 0, 80, Math.PI / 8, 0.4, 1);
@@ -559,6 +515,7 @@ player.visible = false;
 scene.add(player);
 const motorcycle = new THREE.Group();
 motorcycle.visible = false;
+motorcycle.add(createContactShadow(0.95, 2.5, -MOTO_OFFSET + 0.05, 0.5));
 scene.add(motorcycle);
 let useMotorcycle = false;
 const keys: Record<string, boolean> = {};
@@ -677,6 +634,7 @@ function updateChaseCamera(dt: number, focus: THREE.Vector3, yaw: number) {
 }
 
 const clock = new THREE.Clock();
+const sunDirTmp = new THREE.Vector3();
 let dayTime = 0.25; // 0..1
 let started = false;
 let rainEnabled = false;
@@ -700,17 +658,12 @@ function animate() {
   sun.position.set(focus.x + Math.cos(sunAngle) * 240 - 170, focus.y + Math.max(40, Math.sin(sunAngle) * 190 + 70), focus.z + Math.sin(sunAngle) * 150 + 40);
   sun.target.position.copy(focus);
   sun.target.updateMatrixWorld();
-  sun.intensity = 0.12 + 1.85 * daylight;
-  ambient.intensity = 0.08 + 0.14 * daylight;
-  hemi.intensity = 0.12 + 0.34 * daylight;
-  scene.environmentIntensity = 0.18 + 0.28 * daylight;
-  const skyDay = new THREE.Color(0x7fb0d6), skyNight = new THREE.Color(0x060a18);
-  const horizonDay = new THREE.Color(0xc9dae5), horizonNight = new THREE.Color(0x0e1728);
-  skyUniforms.topColor.value.copy(skyNight).lerp(skyDay, daylight);
-  skyUniforms.horizonColor.value.copy(horizonNight).lerp(horizonDay, daylight);
-  skyUniforms.sunDir.value.copy(sun.position).sub(focus).normalize();
-  skyDome.position.set(camera.position.x, 0, camera.position.z);
-  scene.fog = new THREE.Fog(skyUniforms.horizonColor.value.clone(), 260 + 70 * daylight, 2400);
+  sun.intensity = 0.2 + 4.6 * daylight;
+  ambient.intensity = 0.08 + 0.16 * daylight;
+  hemi.intensity = 0.13 + 0.46 * daylight;
+  scene.environmentIntensity = 0.45 + 1.2 * daylight;
+  const sunDir = sunDirTmp.copy(sun.position).sub(focus).normalize();
+  skyLighting.update(sunDir, camera.position, daylight, dt);
   const night = daylight < 0.2;
   for (const hl of headlights) hl.intensity = night ? 2 : 0;
   if (streetLamps) {
