@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Terrain } from "../terrain/terrain";
+import { loadPbrTextures } from "../rendering/textures";
 
 export interface RoadData { id: number; highway: string; name?: string; coords: [number, number][]; }
 
@@ -181,6 +182,8 @@ export interface RibbonPoint {
 export interface RoadRibbon { road: RoadData; hw: number; pts: RibbonPoint[]; }
 
 const ROAD_LIFT = 0.12;
+/** Metres covered by one tile of the asphalt photos. UVs use real metres, so grain size stays the same on every road width. */
+const ROAD_TILE = 4.0;
 
 /** Subdivide long OSM segments so the road follows the terrain grid instead of cutting under it. */
 function resampleRoad(coords: [number, number][], maxStep: number): [number, number][] {
@@ -224,80 +227,12 @@ export function buildRoadRibbons(roads: RoadData[], terrain: Terrain): RoadRibbo
         x: p[0], z: p[1], cy: terrain.heightAt(p[0], p[1]) + ROAD_LIFT,
         lx, ly: terrain.heightAt(lx, lz) + ROAD_LIFT, lz,
         rx, ry: terrain.heightAt(rx, rz) + ROAD_LIFT, rz,
-        nx, nz, v: dist / 12,
+        nx, nz, v: dist / ROAD_TILE,
       });
     }
     ribbons.push({ road: r, hw, pts: samples });
   }
   return ribbons;
-}
-
-function createAsphaltTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
-  const size = 512;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#2a2a2c";
-  ctx.fillRect(0, 0, size, size);
-  // coarse aggregate
-  for (let i = 0; i < 26000; i++) {
-    const g = 28 + Math.random() * 46;
-    const x = Math.random() * size;
-    const y = Math.random() * size;
-    const s = 1 + Math.random() * 2.2;
-    ctx.fillStyle = `rgba(${g},${g},${g + 2},0.7)`;
-    ctx.fillRect(x, y, s, s);
-  }
-  // patched repairs
-  for (let i = 0; i < 7; i++) {
-    const x = Math.random() * size, y = Math.random() * size;
-    ctx.fillStyle = `rgba(${18 + Math.random() * 20},${18 + Math.random() * 20},${20 + Math.random() * 20},0.35)`;
-    ctx.fillRect(x, y, 30 + Math.random() * 90, 18 + Math.random() * 60);
-  }
-  // fine cracks
-  ctx.strokeStyle = "rgba(12,12,14,0.55)";
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 22; i++) {
-    let x = Math.random() * size, y = Math.random() * size;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    for (let k = 0; k < 6; k++) {
-      x += (Math.random() - 0.5) * 36;
-      y += (Math.random() - 0.5) * 36;
-      ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-  // lighter worn wheel bands along the road (u across width)
-  const band = ctx.createLinearGradient(0, 0, size, 0);
-  band.addColorStop(0.0, "rgba(70,70,72,0.25)");
-  band.addColorStop(0.2, "rgba(60,60,62,0.18)");
-  band.addColorStop(0.5, "rgba(20,20,22,0.20)");
-  band.addColorStop(0.8, "rgba(60,60,62,0.18)");
-  band.addColorStop(1.0, "rgba(70,70,72,0.25)");
-  ctx.fillStyle = band;
-  ctx.fillRect(0, 0, size, size);
-
-  const bumpCanvas = document.createElement("canvas");
-  bumpCanvas.width = bumpCanvas.height = size;
-  const bctx = bumpCanvas.getContext("2d")!;
-  bctx.fillStyle = "#808080";
-  bctx.fillRect(0, 0, size, size);
-  for (let i = 0; i < 30000; i++) {
-    const g = 90 + Math.random() * 90;
-    bctx.fillStyle = `rgb(${g},${g},${g})`;
-    bctx.fillRect(Math.random() * size, Math.random() * size, 1 + Math.random() * 2, 1 + Math.random() * 2);
-  }
-
-  const map = new THREE.CanvasTexture(canvas);
-  map.wrapS = THREE.ClampToEdgeWrapping;
-  map.wrapT = THREE.RepeatWrapping;
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 16;
-  const bump = new THREE.CanvasTexture(bumpCanvas);
-  bump.wrapS = THREE.ClampToEdgeWrapping;
-  bump.wrapT = THREE.RepeatWrapping;
-  return { map, bump };
 }
 
 export function buildRoads(roads: RoadData[], terrain: Terrain): THREE.Group {
@@ -316,15 +251,16 @@ export function buildRoads(roads: RoadData[], terrain: Terrain): THREE.Group {
     const { c } = getChunk(cx, cz);
     const v0 = c.v;
     const wide = rb.hw * 2 >= 6;
+    const uMax = (rb.hw * 2) / ROAD_TILE;
     for (let i = 0; i < pts.length; i++) {
       const s = pts[i];
       if (wide) {
         // left, centre and right columns so wide roads hug the terrain across their width
         c.verts.push(s.lx, s.ly, s.lz, s.x, s.cy, s.z, s.rx, s.ry, s.rz);
-        c.uvs.push(0, s.v, 0.5, s.v, 1, s.v);
+        c.uvs.push(0, s.v, uMax * 0.5, s.v, uMax, s.v);
       } else {
         c.verts.push(s.lx, s.ly, s.lz, s.rx, s.ry, s.rz);
-        c.uvs.push(0, s.v, 1, s.v);
+        c.uvs.push(0, s.v, uMax, s.v);
       }
     }
     const cols = wide ? 3 : 2;
@@ -341,10 +277,11 @@ export function buildRoads(roads: RoadData[], terrain: Terrain): THREE.Group {
     c.v += pts.length * cols;
   }
 
-  const { map, bump } = createAsphaltTextures();
+  // real asphalt photos: worn grey aggregate, cracks and patches, with a normal map for grain
+  const { map, normalMap, roughnessMap } = loadPbrTextures("road_asphalt", { anisotropy: 16 });
   const mat = new THREE.MeshStandardMaterial({
-    color: 0xffffff, roughness: 0.92, metalness: 0.02,
-    map, bumpMap: bump, bumpScale: 0.04,
+    color: 0xd8d8d8, roughness: 1.0, metalness: 0.0,
+    map, normalMap, roughnessMap, normalScale: new THREE.Vector2(0.7, 0.7),
   });
   const group = new THREE.Group();
   for (const [key, c] of chunks) {

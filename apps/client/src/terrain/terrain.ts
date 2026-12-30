@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { loadPbrTextures } from "../rendering/textures";
 
 export interface DemMeta {
   gridWidth: number;
@@ -7,60 +8,6 @@ export interface DemMeta {
   minZ: number; maxZ: number;
   minElev: number; maxElev: number;
   resolutionM?: number;
-}
-
-function createGroundTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
-  const size = 512;
-  const canvas = document.createElement("canvas");
-  canvas.width = size; canvas.height = size;
-  const ctx = canvas.getContext("2d")!;
-  // base grass / soil
-  ctx.fillStyle = "#55613c";
-  ctx.fillRect(0, 0, size, size);
-  // large soft patches of dry soil and darker grass
-  const palette = ["#5c6a3f", "#42562e", "#6b6648", "#756d4e", "#4a5d35"];
-  for (let i = 0; i < 90; i++) {
-    const x = Math.random() * size;
-    const y = Math.random() * size;
-    const r = 20 + Math.random() * 70;
-    const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
-    const c = palette[Math.floor(Math.random() * palette.length)];
-    grad.addColorStop(0, c + "aa");
-    grad.addColorStop(1, c + "00");
-    ctx.fillStyle = grad;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-  // fine grain
-  const img = ctx.getImageData(0, 0, size, size);
-  const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const n = (Math.random() - 0.5) * 28;
-    d[i] = Math.max(0, Math.min(255, d[i] + n));
-    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
-    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n * 0.6));
-  }
-  ctx.putImageData(img, 0, 0);
-
-  const bumpCanvas = document.createElement("canvas");
-  bumpCanvas.width = bumpCanvas.height = size;
-  const bctx = bumpCanvas.getContext("2d")!;
-  bctx.fillStyle = "#808080";
-  bctx.fillRect(0, 0, size, size);
-  for (let i = 0; i < 16000; i++) {
-    const x = Math.random() * size;
-    const y = Math.random() * size;
-    const g = 90 + Math.random() * 80;
-    bctx.fillStyle = `rgb(${g},${g},${g})`;
-    bctx.fillRect(x, y, 1 + Math.random() * 2, 1 + Math.random() * 2);
-  }
-
-  const map = new THREE.CanvasTexture(canvas);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  const bump = new THREE.CanvasTexture(bumpCanvas);
-  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
-  return { map, bump };
 }
 
 /** True when (x, z) is inside a simple polygon (even-odd rule). */
@@ -146,7 +93,7 @@ export class Terrain {
     const indices: number[] = [];
     const rangeX = meta.maxX - meta.minX;
     const rangeZ = meta.maxZ - meta.minZ;
-    const tile = 16; // metres per texture tile: more detail up close, less flat green
+    const tile = 12; // metres per photo tile: real grass and soil detail up close
     const elevRange = meta.maxElev - meta.minElev || 1;
     for (let j = 0; j < this.h; j++) {
       for (let i = 0; i < this.w; i++) {
@@ -196,10 +143,11 @@ export class Terrain {
     geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
     geo.setIndex(indices);
     geo.computeVertexNormals();
-    const { map, bump } = createGroundTextures();
+    // photo grass and soil; vertex colours still add dry hills, rock and dusty town ground
+    const { map, normalMap, roughnessMap } = loadPbrTextures("ground_grass", { anisotropy: 8 });
     const mat = new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: 0.96, metalness: 0.0, flatShading: false,
-      map, bumpMap: bump, bumpScale: 0.35,
+      vertexColors: true, roughness: 1.0, metalness: 0.0, flatShading: false,
+      map, normalMap, roughnessMap, normalScale: new THREE.Vector2(0.9, 0.9),
     });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.receiveShadow = true;

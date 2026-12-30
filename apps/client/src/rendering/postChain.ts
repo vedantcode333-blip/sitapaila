@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
@@ -61,6 +62,33 @@ export function createPostChain(
   });
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
+
+  // ambient occlusion: darkens corners, wall bases and under the car. Desktop only;
+  // it needs several extra full-screen passes.
+  if (!mobile) {
+    const gtao = new GTAOPass(scene, camera, size.x, size.y);
+    gtao.output = 0; // multiply the occlusion into the scene colour
+    gtao.blendIntensity = 0.85;
+    gtao.updateGtaoMaterial({
+      radius: 1.0,
+      distanceExponent: 1.5,
+      thickness: 1.5,
+      distanceFallOff: 1.0,
+      scale: 1.0,
+      samples: 16,
+      screenSpaceRadius: false,
+    });
+    gtao.updatePdMaterial({
+      lumaPhi: 10,
+      depthPhi: 2,
+      normalPhi: 3,
+      radius: 6,
+      radiusExponent: 1,
+      rings: 2,
+      samples: 16,
+    });
+    composer.addPass(gtao);
+  }
 
   // with real HDR values only true highlights pass the threshold and glow
   const bloomPass = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.14, 0.55, 1.05);

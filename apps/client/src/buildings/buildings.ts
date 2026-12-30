@@ -1,11 +1,13 @@
 import * as THREE from "three";
 import { Terrain } from "../terrain/terrain";
+import { loadPbrTextures, PbrTextures } from "../rendering/textures";
 
 export interface BuildingData { id: number; type: string; height: number; coords: [number, number][]; }
 
 const CHUNK = 200;
 
-type FacadeStyle = "plaster" | "brick";
+type FacadeStyle = "plaster" | "brick" | "concrete";
+type RoofStyle = "metal" | "concrete";
 
 /** Deterministic pseudo random number in [0, 1) from a number. */
 function rand(n: number): number {
@@ -13,7 +15,7 @@ function rand(n: number): number {
   return x - Math.floor(x);
 }
 
-// Wall colours (multiplied with the plaster texture, which is near-white).
+// Wall colours (multiplied with the photo wall texture).
 const RESIDENTIAL_COLORS: [number, number, number][] = [
   [0.98, 0.94, 0.84], // cream
   [0.95, 0.95, 0.94], // white
@@ -45,113 +47,7 @@ const ROOF_COLORS: [number, number, number][] = [
 ];
 const RESIDENTIAL_TYPES = new Set(["yes", "residential", "house", "apartments", "terrace", "detached", "bungalow", "hut", "barn", "shed"]);
 
-function createFacadeTexture(kind: FacadeStyle): THREE.CanvasTexture {
-  const size = 512;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext("2d")!;
-
-  if (kind === "brick") {
-    ctx.fillStyle = "#c9a28c";
-    ctx.fillRect(0, 0, size, size);
-    // brick courses
-    const bh = 14, bw = 42;
-    for (let row = 0; row * bh < size; row++) {
-      const offset = (row % 2) * (bw / 2);
-      for (let x = -bw; x < size + bw; x += bw) {
-        const g = 170 + Math.random() * 45;
-        ctx.fillStyle = `rgba(${g},${g - 58},${g - 76},0.35)`;
-        ctx.fillRect(x + offset + 1, row * bh + 1, bw - 2, bh - 2);
-      }
-      ctx.fillStyle = "rgba(235,222,210,0.28)";
-      ctx.fillRect(0, row * bh, size, 1.4);
-    }
-  } else {
-    // plaster: light neutral base so the per-building tint shows
-    ctx.fillStyle = "#e6e1d5";
-    ctx.fillRect(0, 0, size, size);
-    // subtle plaster mottling
-    for (let i = 0; i < 2200; i++) {
-      const g = 190 + Math.random() * 50;
-      ctx.fillStyle = `rgba(${g},${g - 6},${g - 16},0.10)`;
-      const w = 2 + Math.random() * 8;
-      ctx.fillRect(Math.random() * size, Math.random() * size, w, w);
-    }
-    // rain streaks below the floor bands
-    for (let i = 0; i < 26; i++) {
-      const x = Math.random() * size;
-      const y = Math.floor(Math.random() * 2) * (size / 2) + 6;
-      const h = 20 + Math.random() * 60;
-      const grad = ctx.createLinearGradient(0, y, 0, y + h);
-      grad.addColorStop(0, "rgba(60,55,45,0.16)");
-      grad.addColorStop(1, "rgba(60,55,45,0)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(x, y, 2 + Math.random() * 4, h);
-    }
-  }
-
-  // one texture tile = 2 windows x 2 floors
-  const cols = 2, rows = 2;
-  const cw = size / cols, ch = size / rows;
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const wx = c * cw + cw * 0.24;
-      const wy = r * ch + ch * 0.2;
-      const ww = cw * 0.52, wh = ch * 0.48;
-      const frame = kind === "brick" ? "#ece7dc" : "#4b4a48";
-      // outer frame
-      ctx.fillStyle = frame;
-      ctx.fillRect(wx - 6, wy - 6, ww + 12, wh + 12);
-      // glass with sky reflection
-      const grad = ctx.createLinearGradient(wx, wy, wx + ww * 0.6, wy + wh);
-      grad.addColorStop(0, "#b7d2e2");
-      grad.addColorStop(0.4, "#4f6d82");
-      grad.addColorStop(1, "#22303c");
-      ctx.fillStyle = grad;
-      ctx.fillRect(wx, wy, ww, wh);
-      // curtain / blind on one side for variety
-      if (rand(r * 7 + c * 13 + size) > 0.45) {
-        ctx.fillStyle = "rgba(236,226,204,0.30)";
-        ctx.fillRect(wx + ww * (0.55 + rand(r + c) * 0.2), wy, ww * 0.25, wh);
-      }
-      // inner top shadow
-      ctx.fillStyle = "rgba(0,0,0,0.22)";
-      ctx.fillRect(wx, wy, ww, 5);
-      // mullions
-      ctx.fillStyle = frame;
-      ctx.fillRect(wx + ww / 2 - 2, wy, 4, wh);
-      ctx.fillRect(wx, wy + wh * 0.42 - 2, ww, 4);
-      // security grill (common in Kathmandu)
-      if (kind === "plaster" && rand(r * 3 + c * 5) > 0.4) {
-        ctx.strokeStyle = "rgba(35,35,35,0.55)";
-        ctx.lineWidth = 1.2;
-        for (let k = 1; k < 5; k++) {
-          ctx.beginPath();
-          ctx.moveTo(wx + (ww * k) / 5, wy);
-          ctx.lineTo(wx + (ww * k) / 5, wy + wh);
-          ctx.stroke();
-        }
-      }
-      // sill + shadow
-      ctx.fillStyle = kind === "brick" ? "#cfc6b7" : "#d8d3c6";
-      ctx.fillRect(wx - 10, wy + wh + 6, ww + 20, 6);
-      ctx.fillStyle = "rgba(0,0,0,0.22)";
-      ctx.fillRect(wx - 10, wy + wh + 12, ww + 20, 5);
-    }
-    // floor band
-    ctx.fillStyle = "rgba(0,0,0,0.10)";
-    ctx.fillRect(0, (r + 1) * ch - 4, size, 4);
-    ctx.fillStyle = "rgba(255,255,255,0.12)";
-    ctx.fillRect(0, (r + 1) * ch - 7, size, 2);
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
+/** Concrete/plaster roof texture for flat roofs. */
 function createRoofTexture(): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement("canvas");
@@ -180,11 +76,180 @@ function createRoofTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * Add windows, doors, shop shutters, signboards, sills and air conditioners on top of
+ * the photo wall. UV is in bay/floor cells (one unit = one window bay wide and one
+ * floor tall), so every building gets a clean window grid regardless of its size.
+ * The photo texture keeps its own repeat and normal/roughness maps.
+ */
+function patchFacadeShader(material: THREE.MeshStandardMaterial): void {
+  material.customProgramCacheKey = () => "facade-v1";
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        attribute float aSeed;
+        varying vec2 vFacadeUv;
+        varying float vSeed;`,
+      )
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        vFacadeUv = uv;
+        vSeed = aSeed;`,
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec2 vFacadeUv;
+        varying float vSeed;
+        float fHash(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+        float fBox(vec2 p, vec2 b, float aa) {
+          vec2 d = abs(p) - b;
+          float sd = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+          return 1.0 - smoothstep(-aa, aa, sd);
+        }
+        void fWindow(inout vec3 col, inout float fGlass, inout float fFrame, inout float fCloth,
+                     vec2 f, vec2 center, vec2 halfSize, float hs, float hs2, float aa) {
+          vec2 p = f - center;
+          vec3 frameCol = mix(vec3(0.075, 0.085, 0.095), vec3(0.56, 0.55, 0.51), step(0.86, hs2));
+          float outer = fBox(p, halfSize + 0.035, aa);
+          float inner = fBox(p, halfSize, aa);
+          float frame = outer * (1.0 - inner);
+          // glazing bars: one upright and one cross bar
+          float bars = max(fBox(vec2(p.x, 0.0), vec2(0.014, halfSize.y), aa),
+                           fBox(vec2(0.0, p.y + 0.01), vec2(halfSize.x, 0.012), aa)) * inner;
+          // sill sticks out under the opening
+          float sillY = center.y - halfSize.y - 0.055;
+          float sill = fBox(vec2(p.x, f.y - sillY), vec2(halfSize.x + 0.07, 0.032), aa);
+          // dark glass with a soft sky reflection that is brighter at the top
+          float gx = p.x / halfSize.x;
+          float gy = p.y / halfSize.y;
+          float sheen = smoothstep(-1.0, 1.0, gy * 0.7 + gx * 0.35 + (hs - 0.5) * 0.9);
+          vec3 glass = mix(vec3(0.02, 0.03, 0.04), vec3(0.24, 0.34, 0.43), sheen);
+          // a curtain drawn to one side in some windows
+          float side = step(0.5, hs);
+          float strip = side > 0.5 ? smoothstep(0.02, 0.12, gx) : smoothstep(0.02, 0.12, -gx);
+          float cloth = step(0.58, hs2) * strip * inner;
+          float folds = 0.86 + 0.14 * sin(p.x * 100.0 + hs * 9.0);
+          vec3 clothCol = mix(vec3(0.62, 0.52, 0.40), vec3(0.42, 0.50, 0.56), hs) * folds;
+          glass = mix(glass, clothCol, cloth * 0.72);
+          glass *= mix(0.62, 1.0, smoothstep(-1.0, 0.2, gy));
+          col = mix(col, frameCol, frame);
+          col = mix(col, glass, inner);
+          col = mix(col, frameCol * 0.85, bars);
+          col = mix(col, vec3(0.64, 0.63, 0.59), sill);
+          // soft shade on the wall just under the sill
+          float shade = fBox(vec2(p.x, f.y - (sillY - 0.07)), vec2(halfSize.x + 0.07, 0.03), aa) * (1.0 - outer);
+          col *= 1.0 - shade * 0.26;
+          fGlass = max(fGlass, inner * (1.0 - bars));
+          fFrame = max(fFrame, max(frame, sill));
+          fCloth = max(fCloth, cloth * (1.0 - bars));
+          // air conditioner box under some windows
+          if (hs2 > 0.84) {
+            vec2 acP = f - vec2(0.70, center.y - halfSize.y - 0.15);
+            float ac = fBox(acP, vec2(0.16, 0.085), aa);
+            float vent = fBox(vec2(acP.x, acP.y + 0.045), vec2(0.13, 0.02), aa);
+            vec3 acCol = mix(vec3(0.70, 0.71, 0.69), vec3(0.30, 0.31, 0.32), vent);
+            col = mix(col, acCol, ac);
+            fFrame = max(fFrame, ac);
+          }
+        }`,
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        float fGlass = 0.0;
+        float fFrame = 0.0;
+        float fCloth = 0.0;
+        float fMetal = 0.0;
+        if (vFacadeUv.y > -0.02) {
+          vec2 fg = vFacadeUv;
+          vec2 cell = floor(fg);
+          vec2 f = fract(fg);
+          float hs = fHash(cell + vec2(vSeed * 37.0, vSeed * 91.0));
+          float hs2 = fHash(cell * 1.73 + vec2(vSeed * 5.3, 7.1));
+          float aa = clamp(max(fwidth(fg.x), fwidth(fg.y)) * 1.1, 0.002, 0.35);
+          vec3 col = diffuseColor.rgb;
+          // floor edge line and a little grime at the base of each floor
+          float edge = 1.0 - smoothstep(0.0, 0.04 + aa, min(f.y, 1.0 - f.y));
+          col *= 1.0 - edge * 0.16;
+          if (cell.y < 0.5) {
+            if (hs < 0.62) {
+              // shop with a roller shutter and a painted signboard
+              vec2 halfO = vec2(0.42, 0.36);
+              vec2 pp = f - vec2(0.5, 0.42);
+              float outer = fBox(pp, halfO, aa);
+              float inner = fBox(pp, halfO - vec2(0.03), aa);
+              float frame = outer * (1.0 - inner);
+              float slats = 0.82 + 0.18 * smoothstep(0.2, 0.65, fract((f.y - 0.06) * 20.0));
+              vec3 shutter = mix(vec3(0.34, 0.39, 0.43), vec3(0.56, 0.58, 0.58), hs2) * slats;
+              shutter *= 0.7 + 0.3 * smoothstep(0.06, 0.12, f.y);
+              col = mix(col, vec3(0.06, 0.065, 0.07), outer);
+              col = mix(col, shutter, inner);
+              vec3 signCol = hs2 < 0.25 ? vec3(0.62, 0.12, 0.10)
+                            : hs2 < 0.5 ? vec3(0.12, 0.30, 0.55)
+                            : hs2 < 0.75 ? vec3(0.10, 0.42, 0.24)
+                            : vec3(0.86, 0.83, 0.72);
+              float letters = step(0.55, fract(f.x * 18.0 + hs * 2.0));
+              signCol *= 0.72 + 0.28 * letters;
+              float sign = fBox(f - vec2(0.5, 0.885), vec2(0.44, 0.065), aa);
+              col = mix(col, vec3(0.10, 0.10, 0.10), fBox(f - vec2(0.5, 0.885), vec2(0.46, 0.08), aa));
+              col = mix(col, signCol, sign);
+              fFrame = max(fFrame, max(frame, sign));
+              fMetal = max(fMetal, inner);
+            } else if (hs < 0.80) {
+              // door
+              vec2 dP = f - vec2(0.5, 0.35);
+              float outer = fBox(dP, vec2(0.16, 0.33), aa);
+              float inner = fBox(dP, vec2(0.13, 0.30), aa);
+              vec3 doorCol = mix(vec3(0.19, 0.27, 0.35), vec3(0.30, 0.20, 0.12), step(0.5, hs2));
+              float panel = fBox(vec2(dP.x, dP.y - 0.08), vec2(0.09, 0.16), aa)
+                          + fBox(vec2(dP.x, dP.y + 0.16), vec2(0.09, 0.08), aa);
+              doorCol *= 0.8 + 0.2 * step(0.5, panel);
+              col = mix(col, vec3(0.07, 0.075, 0.08), outer);
+              col = mix(col, doorCol, inner);
+              fFrame = max(fFrame, outer * (1.0 - inner) + inner * 0.6);
+            } else {
+              fWindow(col, fGlass, fFrame, fCloth, f, vec2(0.5, 0.56), vec2(0.22, 0.20), hs, hs2, aa);
+            }
+          } else {
+            float narrow = step(0.92, hs2);
+            vec2 halfSize = mix(vec2(0.24, 0.25), vec2(0.12, 0.13), narrow);
+            fWindow(col, fGlass, fFrame, fCloth, f, vec2(0.5, 0.55), halfSize, hs, hs2, aa);
+          }
+          diffuseColor.rgb = col;
+        }`,
+      )
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.10, fGlass);
+        roughnessFactor = mix(roughnessFactor, 0.78, fCloth);
+        roughnessFactor = mix(roughnessFactor, 0.48, fFrame);
+        roughnessFactor = mix(roughnessFactor, 0.38, fMetal);`,
+      )
+      .replace(
+        "#include <metalnessmap_fragment>",
+        `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, 0.5, fMetal);`,
+      );
+  };
+}
+
 interface Chunk {
   positions: number[];
   normals: number[];
   colors: number[];
   uvs: number[];
+  seeds: number[];
   indices: number[];
   vi: number;
   roofIndices: number[];
@@ -195,23 +260,26 @@ interface Chunk {
   roofUvs: number[];
 }
 
-interface ChunkEntry extends Chunk { key: string; style: FacadeStyle; }
+interface ChunkEntry extends Chunk { key: string; style: FacadeStyle; roofStyle: RoofStyle; }
 
 export function buildBuildings(buildings: BuildingData[], terrain: Terrain): THREE.Group {
   const chunks = new Map<string, ChunkEntry>();
-  const getChunk = (cx: number, cz: number, style: FacadeStyle) => {
-    const key = `${cx},${cz},${style}`;
+  const getChunk = (cx: number, cz: number, style: FacadeStyle, roofStyle: RoofStyle) => {
+    const key = `${cx},${cz},${style},${roofStyle}`;
     let entry = chunks.get(key);
     if (!entry) {
       entry = {
-        key, style,
-        positions: [], normals: [], colors: [], uvs: [], indices: [], vi: 0,
+        key, style, roofStyle,
+        positions: [], normals: [], colors: [], uvs: [], seeds: [], indices: [], vi: 0,
         roofIndices: [], roofVi: 0, roofPositions: [], roofNormals: [], roofColors: [], roofUvs: [],
       };
       chunks.set(key, entry);
     }
-    return { key, style, c: entry };
+    return { key, c: entry };
   };
+
+  const BAY_W = 2.6; // metres per window bay
+  const FLOOR_H = 3.0; // metres per storey
 
   buildings.forEach((b, index) => {
     const xs = b.coords.map((c) => c[0]);
@@ -237,16 +305,24 @@ export function buildBuildings(buildings: BuildingData[], terrain: Terrain): THR
     const seed = (b.id || index) + index * 0.37;
     const isResidential = RESIDENTIAL_TYPES.has(b.type);
     const palette = isResidential ? RESIDENTIAL_COLORS : OTHER_COLORS;
-    const style: FacadeStyle = rand(seed * 1.7) < 0.3 ? "brick" : "plaster";
+    const styleRand = rand(seed * 1.7);
+    const style: FacadeStyle = isResidential
+      ? (styleRand < 0.12 ? "concrete" : styleRand < 0.42 ? "brick" : "plaster")
+      : (styleRand < 0.55 ? "concrete" : styleRand < 0.75 ? "brick" : "plaster");
     let col: [number, number, number];
     if (style === "brick") {
-      const v = 0.86 + rand(seed * 2.3) * 0.2;
-      col = [v, v * 0.98, v * 0.95];
+      const v = 0.84 + rand(seed * 2.3) * 0.24;
+      col = [v, v * 0.97, v * 0.93];
+    } else if (style === "concrete") {
+      const v = 0.9 + rand(seed * 2.3) * 0.22;
+      col = [v, v * 0.99, v * 0.97];
     } else {
-      col = palette[Math.floor(rand(seed * 3.1) * palette.length)];
-      const j = 0.95 + rand(seed * 4.7) * 0.1;
-      col = [col[0] * j, col[1] * j, col[2] * j];
+      const c = palette[Math.floor(rand(seed * 3.1) * palette.length)];
+      // the photo plaster is a little darker than the old flat texture, so lift the tint a bit
+      const j = 1.05 + rand(seed * 4.7) * 0.16;
+      col = [c[0] * j, c[1] * j, c[2] * j];
     }
+    const wallSeed = rand(seed * 8.3);
 
     const corners = [
       [x0, baseY, z0], [x1, baseY, z0], [x1, baseY, z1], [x0, baseY, z1],
@@ -260,30 +336,32 @@ export function buildBuildings(buildings: BuildingData[], terrain: Terrain): THR
       { idx: [0, 3, 7, 4], normal: [-1, 0, 0], uw: d }, // left
       { idx: [1, 5, 6, 2], normal: [1, 0, 0], uw: d },  // right
     ];
-    const ck = getChunk(Math.floor(cx / CHUNK), Math.floor(cz / CHUNK), style).c;
-    const tileW = 4.4; // metres per facade tile (2 windows)
-    const tileH = 6.0; // metres per facade tile (2 floors)
-    const vBottom = (baseY - floorY) / tileH;
-    const vTop = h / tileH;
+    const metalRoof = h <= 9 && rand(seed * 5.9) < 0.45;
+    const roofStyle: RoofStyle = metalRoof ? "metal" : "concrete";
+    const ck = getChunk(Math.floor(cx / CHUNK), Math.floor(cz / CHUNK), style, roofStyle).c;
+    const floors = Math.max(1, Math.round(h / FLOOR_H));
+    const vBottom = (baseY - floorY) / FLOOR_H;
+    const vTop = floors;
     for (const face of walls) {
       const i0 = ck.vi;
       const n = face.normal;
+      const bays = Math.max(1, Math.round(face.uw / BAY_W));
       for (let k = 0; k < 4; k++) {
         const p = corners[face.idx[k]];
         ck.positions.push(p[0], p[1], p[2]);
         ck.normals.push(n[0], n[1], n[2]);
         ck.colors.push(col[0], col[1], col[2]);
+        ck.seeds.push(wallSeed);
       }
-      const ru = face.uw / tileW;
-      ck.uvs.push(0, vBottom, 0, vTop, ru, vTop, ru, vBottom);
+      // uv in bay/floor cells: x = 0..bays, y = 0 at the ground floor
+      ck.uvs.push(0, vBottom, 0, vTop, bays, vTop, bays, vBottom);
       ck.indices.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
       ck.vi += 4;
     }
     // roof
     {
       const i0 = ck.roofVi;
-      const metal = h <= 9 && rand(seed * 5.9) < 0.45;
-      const roofCol = metal
+      const roofCol = metalRoof
         ? ROOF_COLORS[3 + Math.floor(rand(seed * 6.3) * 4)]
         : ROOF_COLORS[Math.floor(rand(seed * 6.9) * 3)];
       const roof = [4, 7, 6, 5]; // (x0,z0), (x0,z1), (x1,z1), (x1,z0)
@@ -301,13 +379,31 @@ export function buildBuildings(buildings: BuildingData[], terrain: Terrain): THR
   });
 
   const group = new THREE.Group();
-  const wallMats: Record<FacadeStyle, THREE.MeshStandardMaterial> = {
-    plaster: new THREE.MeshStandardMaterial({ map: createFacadeTexture("plaster"), vertexColors: true, roughness: 0.86, metalness: 0.02 }),
-    brick: new THREE.MeshStandardMaterial({ map: createFacadeTexture("brick"), vertexColors: true, roughness: 0.9, metalness: 0.02 }),
+  const makeFacadeMaterial = (name: string): THREE.MeshStandardMaterial => {
+    const tex = loadPbrTextures(name, { anisotropy: 8 });
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex.map, normalMap: tex.normalMap, roughnessMap: tex.roughnessMap,
+      vertexColors: true, roughness: 1.0, metalness: 0.0,
+      normalScale: new THREE.Vector2(1.0, 1.0),
+    });
+    patchFacadeShader(mat);
+    return mat;
   };
-  const roofMat = new THREE.MeshStandardMaterial({ map: createRoofTexture(), vertexColors: true, roughness: 0.82, metalness: 0.08 });
+  const wallMats: Record<FacadeStyle, THREE.MeshStandardMaterial> = {
+    plaster: makeFacadeMaterial("wall_plaster"),
+    brick: makeFacadeMaterial("wall_brick"),
+    concrete: makeFacadeMaterial("wall_concrete"),
+  };
+  const concreteRoofMat = new THREE.MeshStandardMaterial({ map: createRoofTexture(), vertexColors: true, roughness: 0.88, metalness: 0.02 });
+  const roofMetalTex = loadPbrTextures("roof_metal", { anisotropy: 8 });
+  const metalRoofMat = new THREE.MeshStandardMaterial({
+    map: roofMetalTex.map, normalMap: roofMetalTex.normalMap, roughnessMap: roofMetalTex.roughnessMap,
+    vertexColors: true, roughness: 0.8, metalness: 0.35,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+  });
+  const roofMats: Record<RoofStyle, THREE.MeshStandardMaterial> = { concrete: concreteRoofMat, metal: metalRoofMat };
   for (const entry of chunks.values()) {
-    const { key, style } = entry;
+    const { key, style, roofStyle } = entry;
     const c = entry;
     const [cx, cz] = key.split(",").map(Number);
     const center = new THREE.Vector3(cx * CHUNK + CHUNK / 2, 0, cz * CHUNK + CHUNK / 2);
@@ -316,6 +412,7 @@ export function buildBuildings(buildings: BuildingData[], terrain: Terrain): THR
     geo.setAttribute("normal", new THREE.Float32BufferAttribute(c.normals, 3));
     geo.setAttribute("color", new THREE.Float32BufferAttribute(c.colors, 3));
     geo.setAttribute("uv", new THREE.Float32BufferAttribute(c.uvs, 2));
+    geo.setAttribute("aSeed", new THREE.Float32BufferAttribute(c.seeds, 1));
     geo.setIndex(c.indices);
     const mesh = new THREE.Mesh(geo, wallMats[style]);
     mesh.castShadow = true;
@@ -330,7 +427,7 @@ export function buildBuildings(buildings: BuildingData[], terrain: Terrain): THR
       rgeo.setAttribute("color", new THREE.Float32BufferAttribute(c.roofColors, 3));
       rgeo.setAttribute("uv", new THREE.Float32BufferAttribute(c.roofUvs, 2));
       rgeo.setIndex(c.roofIndices);
-      const rmesh = new THREE.Mesh(rgeo, roofMat);
+      const rmesh = new THREE.Mesh(rgeo, roofMats[roofStyle]);
       rmesh.castShadow = true;
       rmesh.receiveShadow = true;
       rmesh.userData.center = center;

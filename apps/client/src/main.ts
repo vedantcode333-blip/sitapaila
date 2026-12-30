@@ -15,6 +15,7 @@ import { AudioEngine } from "./audio/audio";
 import { TrafficManager } from "./traffic/traffic";
 import { SkyLighting } from "./rendering/skyLight";
 import { createPostChain } from "./rendering/postChain";
+import { CascadedShadows } from "./rendering/cascadedShadows";
 import { prepareVehicle, setupVehicleLoader, fitCarModel, createContactShadow } from "./vehicles/vehicleUtils";
 import { t, setLang, lang } from "./i18n/i18n";
 import { PedestrianManager } from "./pedestrians/pedestrians";
@@ -50,23 +51,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.target.set(0, 0, 0);
 
-const sun = new THREE.DirectionalLight(0xfff4e0, 1.5);
-sun.position.set(200, 400, 100);
-sun.castShadow = !isMobile;
-sun.shadow.mapSize.set(2048, 2048);
-// tight shadow box that follows the player, for crisp shadows
-sun.shadow.camera.near = 10;
-sun.shadow.camera.far = 700;
-sun.shadow.camera.left = -85;
-sun.shadow.camera.right = 85;
-sun.shadow.camera.top = 85;
-sun.shadow.camera.bottom = -85;
-sun.shadow.bias = -0.0005;
-sun.shadow.normalBias = 0.06;
-sun.shadow.radius = 2.5;
-sun.shadow.camera.updateProjectionMatrix();
-scene.add(sun);
-scene.add(sun.target);
+const shadows = new CascadedShadows(scene, camera, isMobile);
 const ambient = new THREE.AmbientLight(0xffffff, 0.22);
 scene.add(ambient);
 const hemi = new THREE.HemisphereLight(0xb9d9f2, 0x4a5a35, 0.45);
@@ -74,7 +59,9 @@ scene.add(hemi);
 
 const composer = createPostChain(renderer, scene, camera, isMobile);
 // first sky and reflection bake, so the start screen already has the real sky
-skyLighting.update(new THREE.Vector3(0.35, 0.75, 0.25).normalize(), camera.position, 0.8, 0);
+const startSunDir = new THREE.Vector3(0.35, 0.75, 0.25).normalize();
+skyLighting.update(startSunDir, camera.position, 0.8, 0);
+shadows.update(startSunDir, camera.position, 1.5, 0xfff4e0);
 
 let terrain: Terrain | null = null;
 let physics: PhysicsWorld | null = null;
@@ -606,6 +593,7 @@ window.addEventListener("resize", () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
+  shadows.updateFrustums();
 });
 
 const camGoal = new THREE.Vector3();
@@ -650,19 +638,22 @@ scene.add(rain);
 let dbgLastStart = 0;
 function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
+  // register materials of models that loaded after the last frame (cars, landmarks, water)
+  shadows.syncMaterials(scene);
   if (!started) { composer.render(); return; }
   dayTime = (dayTime + dt / 900) % 1;
   const sunAngle = dayTime * Math.PI * 2;
   const daylight = Math.max(0, Math.sin(sunAngle));
   const focus = inCar ? car.position : player.position;
-  sun.position.set(focus.x + Math.cos(sunAngle) * 240 - 170, focus.y + Math.max(40, Math.sin(sunAngle) * 190 + 70), focus.z + Math.sin(sunAngle) * 150 + 40);
-  sun.target.position.copy(focus);
-  sun.target.updateMatrixWorld();
-  sun.intensity = 0.2 + 4.6 * daylight;
+  const sunDir = sunDirTmp.set(
+    Math.cos(sunAngle) * 240 - 170,
+    Math.max(40, Math.sin(sunAngle) * 190 + 70),
+    Math.sin(sunAngle) * 150 + 40,
+  ).normalize();
+  const sunIntensity = 0.2 + 4.6 * daylight;
   ambient.intensity = 0.08 + 0.16 * daylight;
   hemi.intensity = 0.13 + 0.46 * daylight;
   scene.environmentIntensity = 0.45 + 1.2 * daylight;
-  const sunDir = sunDirTmp.copy(sun.position).sub(focus).normalize();
   skyLighting.update(sunDir, camera.position, daylight, dt);
   const night = daylight < 0.2;
   for (const hl of headlights) hl.intensity = night ? 2 : 0;
@@ -880,6 +871,9 @@ function animate() {
     if (green) { mat.color.set(0x00ff00); mat.emissive.set(0x003300); }
     else { mat.color.set(0xff0000); mat.emissive.set(0x330000); }
   }
+  // move the shadow cascades with the camera, after the camera has its final place
+  camera.updateMatrixWorld();
+  shadows.update(sunDir, focus, sunIntensity, 0xfff4e0);
   composer.render();
 }
 let debugCam: { x: number; y: number; z: number; lx: number; ly: number; lz: number } | null = null;
