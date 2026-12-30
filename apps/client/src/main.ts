@@ -6,27 +6,25 @@ import { buildRoadMarkings } from "./roads/markings";
 import { buildBuildings } from "./buildings/buildings";
 import { buildLandmarks } from "./landmarks/landmarks";
 import { BUDDHA_PARK_FOOTPRINT, BUDDHA_PARK_LEVEL, inParkGrounds } from "./landmarks/sites";
-import { createPhysics, addBuildingColliders, PhysicsWorld } from "./physics/physics";
+import { createPhysics, addBuildingColliders, addRemoteVehicle, moveRemoteVehicle, PhysicsWorld } from "./physics/physics";
 import { Minimap } from "./ui/minimap";
 import { MapPanel } from "./ui/mapPanel";
 import { buildVegetation } from "./vegetation/vegetation";
 import { buildStreetlights } from "./props/props";
 import { AudioEngine } from "./audio/audio";
 import { TrafficManager } from "./traffic/traffic";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { prepareVehicle, setupVehicleLoader, fitCarModel } from "./vehicles/vehicleUtils";
 import { t, setLang, lang } from "./i18n/i18n";
 import { PedestrianManager } from "./pedestrians/pedestrians";
 import { buildWater } from "./water/water";
 import { Navigator } from "./navigation/navigation";
 import { MultiplayerClient } from "./multiplayer/client";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { prepareVehicle } from "./vehicles/vehicleUtils";
 
 const app = document.getElementById("app")!;
 const hud = document.getElementById("hud")!;
@@ -136,6 +134,7 @@ const audio = new AudioEngine();
 let traffic: TrafficManager | null = null;
 let pedestrians: PedestrianManager | null = null;
 let roadsData: any = null;
+let roadGridRef: ReturnType<typeof buildRoadSegGrid> | null = null;
 let spawnPoint = { x: 0, z: 0, yaw: 0 };
 let cameraSnapped = false;
 const CAM_DIST = 9.5;
@@ -158,7 +157,9 @@ let missionIndex = 0;
 let missionTimer = 60;
 let missionScore = 0;
 let fuel = 100;
-let maxSpeedBase = 13.9;
+let maxSpeedBase = 88.9; // car top speed in m/s (about 320 km/h)
+let bikeMaxSpeedBase = 38.9; // bike top speed in m/s (about 140 km/h)
+const remoteBodies = new Map<string, { body: ReturnType<typeof addRemoteVehicle>; kind: string }>();
 let damage = 0;
 let firstPerson = false;
 let photoMode = false;
@@ -212,7 +213,6 @@ function applyState(s: any) {
   carYaw = s.yaw ?? 0;
   carSpeed = 0;
   damage = s.damage ?? 0;
-  maxSpeedBase = s.maxSpeedBase ?? maxSpeedBase;
   dayTime = s.dayTime ?? dayTime;
   // the vehicle comes from the start screen only, a saved state never changes it
   inCar = s.inCar ?? true;
@@ -221,6 +221,7 @@ function applyState(s: any) {
   motorcycle.quaternion.copy(car.quaternion);
   motorcycle.visible = useMotorcycle && inCar;
   player.visible = !inCar;
+  updateExitLabel();
   snapCameraBehindVehicle();
 }
 
@@ -265,7 +266,7 @@ function switchVehicle(toMotorcycle: boolean) {
 function saveState() {
   const state = {
     x: car.position.x, y: car.position.y, z: car.position.z,
-    yaw: carYaw, damage, dayTime, useMotorcycle, inCar, maxSpeedBase,
+    yaw: carYaw, damage, dayTime, useMotorcycle, inCar,
   };
   try { localStorage.setItem("sitapaila_state", JSON.stringify(state)); } catch {}
   if (mp) mp.saveState(state);
@@ -365,6 +366,7 @@ async function load() {
   const roads = clipRoads(roadsRes.roads);
   // segment grid, so a building can check the road close to it only
   const roadGrid = buildRoadSegGrid(roads);
+  roadGridRef = roadGrid;
   const landmarks = lmRes.landmarks.filter((l: any) => insideSitapaila(l.x, l.z));
   // keep the landmark grounds free of houses so the stupa and the park are visible
   const SITE_CLEARANCE: Record<string, number> = { temple: 62, monastery: 62, colony: 48 };
@@ -405,17 +407,18 @@ async function load() {
   // place car at physics body start
   car.position.copy(physics.carBody.translation() as any);
   carYaw = spawnPoint.yaw;
-  const gltfLoader = new GLTFLoader();
-  gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+  const gltfLoader = setupVehicleLoader();
   try {
     const carGltf: any = await new Promise((res, rej) => gltfLoader.load("/assets/vehicles/car.glb", res, undefined, rej));
+    // Ferrari model from the three.js examples (Draco compressed glb), fitted to a real car size
     const carModel = carGltf.scene;
-    carModel.scale.setScalar(2.35);
-    carModel.rotation.y = Math.PI;
-    const cbox = new THREE.Box3().setFromObject(carModel);
-    const ccenter = cbox.getCenter(new THREE.Vector3());
-    carModel.position.sub(ccenter);
+    fitCarModel(carModel, CAR_OFFSET);
     prepareVehicle(carModel, "car");
+    carWheels.length = 0;
+    for (const name of ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"]) {
+      const node = carModel.getObjectByName(name);
+      if (node) carWheels.push({ node, baseX: node.rotation.x });
+    }
     const seenMats = new Set<THREE.Material>();
     carModel.traverse((o: any) => {
       if (!o.isMesh || !o.material) return;
@@ -426,7 +429,7 @@ async function load() {
       }
     });
     car.add(carModel);
-    } catch (e) { console.error("car model load failed", e); }
+  } catch (e) { console.error("car model load failed", e); }
 
   try {
     const bikeGltf: any = await new Promise((res, rej) => gltfLoader.load("/assets/vehicles/bike.glb", res, undefined, rej));
@@ -483,8 +486,11 @@ async function load() {
         vehicleLocked = true;
       }
       teleportTo(x, z, yaw);
+      // reset (R) now goes back to the start point picked on the map
+      spawnPoint = { x, z, yaw };
       if (!started) {
         started = true;
+        document.body.classList.add("playing");
         if (menuEl) menuEl.style.display = "none";
         audio.start();
       }
@@ -510,12 +516,17 @@ async function load() {
   fetch("mods/mod.json").then((r) => r.json()).then((mod) => {
     if (mod.carColor) car.traverse((o: any) => { if (o.isMesh && o.material) o.material.color?.set(mod.carColor); });
     if (mod.maxSpeedBase) maxSpeedBase = mod.maxSpeedBase;
+    if (mod.bikeMaxSpeedBase) bikeMaxSpeedBase = mod.bikeMaxSpeedBase;
   }).catch(() => {});
   hud.textContent = "Sitapaila loaded (3 km). Roads:" + roads.length + " Buildings:" + buildings.length + " | WASD drive, R reset";
 }
 
 window.addEventListener("beforeunload", saveState);
 load().catch((e) => { console.error(e); hud.textContent = "Load error: " + e; });
+
+// wheels of the imported car, spun by the distance the car moves
+const carWheels: { node: THREE.Object3D; baseX: number }[] = [];
+let carSpin = 0;
 
 // car
 const car = new THREE.Group();
@@ -571,14 +582,12 @@ window.addEventListener("keydown", (e) => {
   if (e.key.toLowerCase() === "p") { rainEnabled = !rainEnabled; rain.visible = rainEnabled; }
   if (e.key.toLowerCase() === "h") { damage = 0; }
   if (e.key.toLowerCase() === "l") { setLang(lang() === "en" ? "ne" : "en"); }
-  if (e.key === "=" || e.key === "+") { maxSpeedBase = Math.min(80, maxSpeedBase + 5); }
-  if (e.key === "-" || e.key === "_") { maxSpeedBase = Math.max(20, maxSpeedBase - 5); }
   if (e.key.toLowerCase() === "v") { firstPerson = !firstPerson; }
   if (e.key.toLowerCase() === "j") {
     replayRecording = !replayRecording;
     if (replayRecording) { replayData = []; replayPlaying = false; ghost.visible = false; }
   }
-  if (e.key.toLowerCase() === "l") {
+  if (e.key.toLowerCase() === "m") {
     if (replayData.length > 0) { replayPlaying = !replayPlaying; replayIndex = 0; ghost.visible = replayPlaying; }
   }
   if (e.key.toLowerCase() === "b") {
@@ -631,6 +640,7 @@ window.addEventListener("keydown", (e) => {
       car.visible = !useMotorcycle;
       motorcycle.visible = useMotorcycle;
     }
+    updateExitLabel();
   } });
 window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
 
@@ -716,12 +726,34 @@ function animate() {
     rainGeo.attributes.position.needsUpdate = true;
   }
   if (physics) {
+    // remote players are kinematic boxes, so two cars hit each other and never pass through
+    if (mp) {
+      for (const r of mp.remotes.values()) {
+        let rec = remoteBodies.get(r.id);
+        if (!rec || rec.kind !== r.kind) {
+          if (rec) physics.world.removeRigidBody(rec.body);
+          rec = {
+            body: addRemoteVehicle(physics.world, r.kind, r.mesh.position.x, r.mesh.position.y, r.mesh.position.z, r.yaw),
+            kind: r.kind,
+          };
+          remoteBodies.set(r.id, rec);
+        }
+        moveRemoteVehicle(rec.body, r.mesh.position.x, r.mesh.position.y, r.mesh.position.z, r.yaw);
+      }
+      for (const [id, rec] of remoteBodies) {
+        if (!mp.remotes.has(id)) { physics.world.removeRigidBody(rec.body); remoteBodies.delete(id); }
+      }
+    }
     physics.step(dt);
     const body = useMotorcycle ? physics.motorcycleBody : physics.carBody;
     if (inCar) {
-      const maxSpeed = maxSpeedBase;
       const grip = rainEnabled ? 0.62 : 1;
-      const topSpeed = maxSpeed * grip;
+      // grass and dirt are not asphalt: the car loses grip, engine push and top speed off the road
+      const offRoad = roadGridRef ? distanceToRoadEdge(roadGridRef, car.position.x - 0.7, car.position.z - 0.7, car.position.x + 0.7, car.position.z + 0.7) > 0.15 : false;
+      // each vehicle has its real top speed: about 320 km/h for the car, 140 km/h for the bike
+      const topSpeed = (useMotorcycle ? bikeMaxSpeedBase : maxSpeedBase) * grip * (offRoad ? 0.55 : 1);
+      const topKmh = topSpeed * 3.6;
+      const reverseMax = (useMotorcycle ? 5.5 : 9) * grip;
       // about three minutes per tank at full speed
       fuel = Math.max(0, fuel - (0.05 + Math.abs(carSpeed) * 0.012) * dt);
       // refuel at any landmark
@@ -734,27 +766,30 @@ function animate() {
       const hAhead = terrain ? terrain.heightAt(car.position.x + fx0 * slopeReach, car.position.z + fz0 * slopeReach) : 0;
       const hBehind = terrain ? terrain.heightAt(car.position.x - fx0 * slopeReach, car.position.z - fz0 * slopeReach) : 0;
       const slope = (hAhead - hBehind) / (2 * slopeReach);
-      // engine curve: strong at low speed, weak near the top speed
+      // engine curve: strong at low speed and fading to zero at the top speed
       if (fuel > 0 && keys["w"]) {
-        const fade = 1 - Math.min(1, Math.abs(carSpeed) / Math.max(1, topSpeed));
-        carSpeed += (useMotorcycle ? 8.6 : 6.2) * grip * (0.3 + 0.7 * fade) * dt;
+        const ratio = Math.min(1, Math.abs(carSpeed) / Math.max(1, topSpeed));
+        carSpeed += (useMotorcycle ? 12 : 9.6) * grip * (offRoad ? 0.6 : 1) * Math.max(0, 1 - ratio * ratio) * dt;
       } else if (keys["s"]) {
-        if (carSpeed > 0.4) carSpeed -= (useMotorcycle ? 13 : 11) * grip * dt;
-        else carSpeed = Math.max(-topSpeed * 0.33, carSpeed - 3.4 * grip * dt);
+        if (carSpeed > 0.4) carSpeed -= (useMotorcycle ? 14 : 12) * grip * dt;
+        else carSpeed = Math.max(-reverseMax, carSpeed - 3.4 * grip * dt);
       } else {
         carSpeed *= Math.exp(-dt * 0.7);
         if (Math.abs(carSpeed) < 0.12) carSpeed = 0;
       }
       // gravity along the slope plus air drag
       carSpeed -= 9.81 * slope * dt * 0.55;
-      carSpeed -= Math.sign(carSpeed) * 0.0006 * carSpeed * carSpeed * dt;
-      carSpeed = Math.max(-topSpeed * 0.4, Math.min(topSpeed, carSpeed));
-      // bicycle steering: the turn rate falls as the speed rises
+      carSpeed -= Math.sign(carSpeed) * 0.00012 * carSpeed * carSpeed * dt;
+      if (offRoad) carSpeed *= Math.exp(-dt * 0.35);
+      carSpeed = Math.max(-reverseMax, Math.min(topSpeed, carSpeed));
+      // bicycle steering with a grip limit, so a fast car stays stable
       const steerInput = (keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0);
-      const maxSteer = (useMotorcycle ? 0.55 : 0.62) / (1 + Math.abs(carSpeed) * 0.055);
-      steerAngle += (steerInput * maxSteer - steerAngle) * Math.min(1, dt * 9);
+      const maxSteer = (useMotorcycle ? 0.55 : 0.62) / (1 + Math.abs(carSpeed) * 0.045);
+      steerAngle += (steerInput * maxSteer - steerAngle) * Math.min(1, dt * 10);
       const wheelbase = useMotorcycle ? 1.45 : 2.65;
-      const yawRate = (carSpeed / wheelbase) * Math.tan(steerAngle);
+      let yawRate = (carSpeed / wheelbase) * Math.tan(steerAngle);
+      const yawCap = (useMotorcycle ? 8 : 10) / Math.max(3, Math.abs(carSpeed));
+      yawRate = Math.max(-yawCap, Math.min(yawCap, yawRate));
       carYaw += yawRate * dt;
       body.setRotation({ x: 0, y: Math.sin(carYaw / 2), z: 0, w: Math.cos(carYaw / 2) }, true);
       const fx = -Math.sin(carYaw);
@@ -776,6 +811,9 @@ function animate() {
       bodyRoll += (targetRoll - bodyRoll) * Math.min(1, dt * 6);
       bodyPitch += (targetPitch - bodyPitch) * Math.min(1, dt * 6);
       car.quaternion.setFromEuler(new THREE.Euler(bodyPitch, carYaw, bodyRoll, "YXZ"));
+      // spin the wheels by the distance driven (wheel radius about 0.34 m)
+      carSpin -= (carSpeed * dt) / 0.34;
+      for (const w of carWheels) w.node.rotation.x = w.baseX + carSpin;
   car.visible = !useMotorcycle;
       motorcycle.position.copy(car.position);
       motorcycle.quaternion.copy(car.quaternion);
@@ -783,8 +821,9 @@ function animate() {
 
       if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
       if (mp) mp.update(dt, car.position, carYaw, useMotorcycle ? "motorcycle" : "car");
-      hud.textContent = "Speed " + (Math.abs(carSpeed) * 3.6).toFixed(0) + " km/h | Fuel " + fuel.toFixed(0) + "% | Damage " + damage.toFixed(0) + " | Limit " + (maxSpeedBase * 3.6).toFixed(0) + " km/h" + (navPrompt ? " | Nav " + navPrompt : "") + (missionActive ? " | Mission " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score " + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | WASD drive · R reset · G map · F exit · H repair · O mission · N nav";
-      updateSpeedo(Math.abs(carSpeed) * 3.6, maxSpeedBase * 3.6, carSpeed < -0.3 ? "R" : "D");
+      const touchMode = document.body.classList.contains("has-touch");
+      hud.textContent = "Speed " + (Math.abs(carSpeed) * 3.6).toFixed(0) + " km/h | Fuel " + fuel.toFixed(0) + "% | Damage " + damage.toFixed(0) + (offRoad ? " | Off road" : "") + (fuel <= 0 ? " | Tank empty: stop at a landmark to refuel" : fuel < 15 ? " | Fuel low" : "") + (navPrompt ? " | Nav " + navPrompt : "") + (missionActive ? " | Mission " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score " + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + (touchMode ? "" : " | WASD drive · R reset · G map · F exit · H repair · O mission · N nav");
+      updateSpeedo(Math.abs(carSpeed) * 3.6, topKmh, carSpeed < -0.3 ? "R" : "D");
       if (firstPerson) {
         cameraSnapped = false;
         const forward = new THREE.Vector3(-Math.sin(carYaw), 0, -Math.cos(carYaw));
@@ -805,8 +844,8 @@ function animate() {
       // keep on terrain
       const terrainH = terrain ? terrain.heightAt(player.position.x, player.position.z) : player.position.y;
       player.position.y = terrainH + 1;
-      hud.textContent = "On foot | Fuel " + fuel.toFixed(0) + "% | Damage " + damage.toFixed(0) + (navPrompt ? " | Nav " + navPrompt : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + " | WASD walk · F enter (near car)";
-      updateSpeedo(0, maxSpeedBase * 3.6, "P");
+      hud.textContent = "On foot | Fuel " + fuel.toFixed(0) + "% | Damage " + damage.toFixed(0) + (navPrompt ? " | Nav " + navPrompt : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + (document.body.classList.contains("has-touch") ? " | GAS/BRAKE walk" : " | WASD walk · F enter (near car)");
+      updateSpeedo(0, (useMotorcycle ? bikeMaxSpeedBase : maxSpeedBase) * 3.6, "P");
       updateChaseCamera(dt, player.position, carYaw);
     }
     controls.update();
@@ -835,11 +874,13 @@ function animate() {
     const idx = Math.min(best + 1, navRoute.length - 1);
     const p0 = navRoute[Math.max(0, idx - 1)];
     const p1 = navRoute[idx];
-    const segAng = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+    // heading of the next route segment; the vehicle drives along local -z
+    const segAng = Math.atan2(-(p1.x - p0.x), -(p1.z - p0.z));
     const diff = ((segAng - carYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    // a larger yaw turns left, so a positive difference means the route bends left
     if (Math.abs(diff) < 0.3) navPrompt = "straight";
-    else if (diff > 0) navPrompt = "right";
-    else navPrompt = "left";
+    else if (diff > 0) navPrompt = "left";
+    else navPrompt = "right";
   } else navPrompt = "";
   if (missionActive) {
     missionTimer -= dt;
@@ -893,6 +934,11 @@ const menuEl = document.getElementById("menu");
 const playBtn = document.getElementById("playBtn");
 const carBtn = document.getElementById("carBtn");
 const motoBtn = document.getElementById("motoBtn");
+/** The touch action button says Exit in the vehicle and Enter on foot. */
+function updateExitLabel() {
+  const btn = document.querySelector<HTMLButtonElement>('#actions button[data-key="f"]');
+  if (btn) btn.textContent = inCar ? "Exit" : "Enter";
+}
 function pickVehicle(kind: VehicleKind) {
   if (vehicleLocked) return;
   selectedVehicle = kind;
@@ -905,17 +951,18 @@ const needle = document.getElementById("needle");
 const spNum = document.getElementById("spNum");
 const spLimit = document.getElementById("spLimit");
 
-/** Drive the speed dial: needle, arc, number, limit and gear letter. */
-function updateSpeedo(kmh: number, limit: number, gear: string) {
-  const maxScale = Math.max(30, limit * 1.6);
+/** Drive the speed dial: needle, arc, number and gear letter. */
+function updateSpeedo(kmh: number, topKmh: number, gear: string) {
+  // the dial spans the top speed of the chosen vehicle, rounded up to 20 km/h
+  const maxScale = Math.max(20, Math.ceil(topKmh / 20) * 20);
   const frac = Math.max(0, Math.min(1, kmh / maxScale));
   if (needle) needle.setAttribute("transform", "rotate(" + (-90 + frac * 180).toFixed(2) + " 60 62)");
   if (speedArc) {
     speedArc.setAttribute("stroke-dasharray", (frac * 100).toFixed(1) + " 100");
-    speedArc.setAttribute("stroke", kmh > limit + 0.5 ? "#ff5a4d" : "#5ad1ff");
+    speedArc.setAttribute("stroke", frac > 0.92 ? "#ff8a3d" : "#5ad1ff");
   }
   if (spNum) spNum.textContent = kmh.toFixed(0);
-  if (spLimit) spLimit.textContent = "LIMIT " + limit.toFixed(0) + " · " + gear;
+  if (spLimit) spLimit.textContent = "GEAR " + gear;
 }
 
 if (carBtn) carBtn.addEventListener("click", () => pickVehicle("car"));
@@ -926,24 +973,51 @@ if (playBtn) playBtn.addEventListener("click", () => {
     vehicleLocked = true;
   }
   started = true;
+  document.body.classList.add("playing");
   if (menuEl) menuEl.style.display = "none";
   audio.start();
 });
 const mapBtn = document.getElementById("mapBtn");
 if (mapBtn) mapBtn.addEventListener("click", () => { if (mapPanel) mapPanel.open(); else hud.textContent = "Map is loading..."; });
 
-const touchEl = document.getElementById("touch");
-const touch2El = document.getElementById("touch2");
-if ("ontouchstart" in window) {
-  if (touchEl) touchEl.style.display = "grid";
-  if (touch2El) touch2El.style.display = "flex";
+// Touch controls: hold the arrows to steer (slide your thumb to change side),
+// hold GAS to go and BRAKE to slow down or reverse. This is the usual layout of mobile driving games.
+if ("ontouchstart" in window || window.navigator.maxTouchPoints > 0) document.body.classList.add("has-touch");
+
+const steerEl = document.getElementById("steer");
+let steerPointer: number | null = null;
+function applySteer(clientX: number) {
+  if (!steerEl) return;
+  const r = steerEl.getBoundingClientRect();
+  const left = clientX < r.left + r.width / 2;
+  keys["a"] = left;
+  keys["d"] = !left;
+  const btns = steerEl.querySelectorAll("button");
+  btns[0]?.classList.toggle("pressed", left);
+  btns[1]?.classList.toggle("pressed", !left);
 }
-document.querySelectorAll("#touch button, #touch2 button").forEach((btn) => {
+function clearSteer() {
+  steerPointer = null;
+  keys["a"] = false;
+  keys["d"] = false;
+  steerEl?.querySelectorAll("button").forEach((b) => b.classList.remove("pressed"));
+}
+steerEl?.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  steerPointer = e.pointerId;
+  try { steerEl.setPointerCapture(e.pointerId); } catch {}
+  applySteer(e.clientX);
+});
+steerEl?.addEventListener("pointermove", (e) => { if (e.pointerId === steerPointer) applySteer(e.clientX); });
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) steerEl?.addEventListener(type, clearSteer);
+
+document.querySelectorAll<HTMLButtonElement>("#pedals button, #actions button").forEach((btn) => {
   const key = btn.getAttribute("data-key");
   if (!key) return;
-  const press = (e: Event) => {
+  const press = (e: PointerEvent) => {
     e.preventDefault();
     btn.classList.add("pressed");
+    try { btn.setPointerCapture(e.pointerId); } catch {}
     if (key === "f" || key === "h") window.dispatchEvent(new KeyboardEvent("keydown", { key }));
     else keys[key] = true;
   };
@@ -954,7 +1028,7 @@ document.querySelectorAll("#touch button, #touch2 button").forEach((btn) => {
   btn.addEventListener("pointerdown", press);
   btn.addEventListener("pointerup", release);
   btn.addEventListener("pointercancel", release);
-  btn.addEventListener("pointerleave", release);
+  btn.addEventListener("lostpointercapture", release);
 });
 
 if ("serviceWorker" in window.navigator) { window.navigator.serviceWorker.register("/sw.js").catch(() => {}); }

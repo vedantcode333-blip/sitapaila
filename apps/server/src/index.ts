@@ -85,7 +85,7 @@ io.on("connection", (socket) => {
     const now = Date.now();
     const dt = Math.max(0.001, (now - p.lastT) / 1000);
     const dist = Math.hypot(data.x - p.x, data.z - p.z);
-    if (dist / dt > 60) return; // anti-cheat: reject too fast
+    if (dist / dt > 130) return; // anti-cheat: reject too fast (top car speed is about 90 m/s)
     p.x = clamp(data.x, -10000, 10000);
     p.y = clamp(data.y, -100, 10000);
     p.z = clamp(data.z, -10000, 10000);

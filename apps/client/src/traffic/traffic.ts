@@ -8,7 +8,8 @@ import { prepareVehicle } from "../vehicles/vehicleUtils";
 interface AICar { mesh: THREE.Group; waypoints: { x: number; z: number }[]; wi: number; speed: number; }
 
 /** Player car model faces local -z; traffic groups aim local +z at their target. */
-const TRAFFIC_MODELS = ["/assets/vehicles/car.glb", "/assets/vehicles/car_silver.glb", "/assets/vehicles/car_blue.glb"];
+// car.glb is now a detailed Draco model for playable cars; traffic keeps the light models
+const TRAFFIC_MODELS = ["/assets/vehicles/car_silver.glb", "/assets/vehicles/car_blue.glb", "/assets/vehicles/car_silver.glb"];
 const CAR_SCALE = 2.35;
 const CAR_OFFSET = 0.78;
 

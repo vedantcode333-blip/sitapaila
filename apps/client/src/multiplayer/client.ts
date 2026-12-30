@@ -1,8 +1,6 @@
 import { io, Socket } from "socket.io-client";
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { prepareVehicle } from "../vehicles/vehicleUtils";
+import { prepareVehicle, setupVehicleLoader, fitCarModel } from "../vehicles/vehicleUtils";
 
 export type VehicleKind = "car" | "motorcycle";
 
@@ -15,8 +13,7 @@ export interface RemotePlayer {
 }
 
 const remoteCache = new Map<VehicleKind, THREE.Object3D>();
-const loader = new GLTFLoader();
-loader.setMeshoptDecoder(MeshoptDecoder);
+const loader = setupVehicleLoader();
 
 /** Load one vehicle model, centred, facing the same way as the local model. */
 async function loadVehicleModel(kind: VehicleKind): Promise<THREE.Object3D | null> {
@@ -26,12 +23,16 @@ async function loadVehicleModel(kind: VehicleKind): Promise<THREE.Object3D | nul
   try {
     const gltf: any = await new Promise((res, rej) => loader.load(url, res, undefined, rej));
     const model = gltf.scene;
-    model.scale.setScalar(kind === "motorcycle" ? 1 : 2.35);
-    // the local models use the same half turn, so a remote player never faces backwards
-    model.rotation.y = Math.PI;
-    const box = new THREE.Box3().setFromObject(model);
-    const center = box.getCenter(new THREE.Vector3());
-    model.position.sub(center);
+    if (kind === "motorcycle") {
+      model.scale.setScalar(1);
+      model.rotation.y = Math.PI;
+      const box = new THREE.Box3().setFromObject(model);
+      const center = box.getCenter(new THREE.Vector3());
+      model.position.sub(center);
+    } else {
+      // same size and facing as the local car, so a remote player never faces backwards
+      fitCarModel(model, 0.78);
+    }
     prepareVehicle(model, kind === "motorcycle" ? "bike" : "car");
     remoteCache.set(kind, model);
     return model.clone(true);
@@ -56,7 +57,8 @@ export class MultiplayerClient {
     this.onSpawn = onSpawn;
     this.clientId = localStorage.getItem("sitapaila_client_id") || ("c_" + Math.random().toString(36).slice(2));
     localStorage.setItem("sitapaila_client_id", this.clientId);
-    const url = window.location.port === "3000" ? window.location.origin : `${window.location.protocol}//${window.location.hostname}:3001`;
+    // same origin: the dev server proxies /socket.io to the game server on port 3001
+    const url = window.location.origin;
     this.socket = io(url, { reconnection: true, timeout: 5000 });
     const name = localStorage.getItem("sitapaila_name") || "Player";
     this.socket.on("connect", () => {

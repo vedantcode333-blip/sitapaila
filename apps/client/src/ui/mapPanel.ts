@@ -39,6 +39,9 @@ export class MapPanel {
   private maxScale = 4;
   private picked: Picked | null = null;
   private drag: { sx: number; sy: number; cx: number; cz: number; moved: boolean } | null = null;
+  private pointers = new Map<number, { x: number; y: number }>();
+  private pinchDist = 0;
+  private pinchMoved = false;
   private points: { x: number; z: number; road: string }[] = [];
 
   constructor(opts: MapPanelOptions) {
@@ -104,7 +107,7 @@ export class MapPanel {
     });
     const hand = document.createElement("span");
     hand.style.cssText = "color:#93a4b4;font-size:12px;margin-left:auto;";
-    hand.textContent = "Wheel to zoom · drag to move · Esc to close";
+    hand.textContent = "Scroll or pinch to zoom · drag to move";
     actions.append(this.startBtn, this.routeBtn, hand);
     this.panel.appendChild(actions);
 
@@ -112,11 +115,37 @@ export class MapPanel {
 
     this.canvas.addEventListener("pointerdown", (e) => {
       this.canvas.setPointerCapture(e.pointerId);
-      const p = this.screenToWorld(e.offsetX, e.offsetY);
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.pointers.size === 2) {
+        // two fingers: pinch zoom around the midpoint between them
+        const [a, b] = [...this.pointers.values()];
+        this.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+        this.pinchMoved = true;
+        this.drag = null;
+        return;
+      }
       this.drag = { sx: e.clientX, sy: e.clientY, cx: this.center.x, cz: this.center.z, moved: false };
-      void p;
     });
     this.canvas.addEventListener("pointermove", (e) => {
+      if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.pointers.size === 2) {
+        const [a, b] = [...this.pointers.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (this.pinchDist > 0 && d > 0) {
+          const rect = this.canvas.getBoundingClientRect();
+          const mx = (a.x + b.x) / 2 - rect.left;
+          const my = (a.y + b.y) / 2 - rect.top;
+          const before = this.screenToWorld(mx, my);
+          const factor = d / this.pinchDist;
+          this.scale = Math.max(this.minScale, Math.min(this.maxScale, this.scale * factor));
+          const after = this.screenToWorld(mx, my);
+          this.center.x += before.x - after.x;
+          this.center.z += before.z - after.z;
+          this.pinchDist = d;
+          this.renderBackground();
+        }
+        return;
+      }
       if (!this.drag) return;
       const dx = e.clientX - this.drag.sx;
       const dy = e.clientY - this.drag.sy;
@@ -127,11 +156,18 @@ export class MapPanel {
       this.renderBackground();
     });
     this.canvas.addEventListener("pointerup", (e) => {
+      this.pointers.delete(e.pointerId);
       const wasDrag = this.drag ? this.drag.moved : false;
       this.drag = null;
+      // a pinch is a zoom, not a road pick
+      if (this.pinchMoved) { if (this.pointers.size === 0) this.pinchMoved = false; return; }
       if (!wasDrag) this.pick(e.offsetX, e.offsetY);
     });
-    this.canvas.addEventListener("pointercancel", () => { this.drag = null; });
+    this.canvas.addEventListener("pointercancel", (e) => {
+      this.pointers.delete(e.pointerId);
+      if (this.pointers.size === 0) this.pinchMoved = false;
+      this.drag = null;
+    });
     this.canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
       const before = this.screenToWorld(e.offsetX, e.offsetY);
@@ -324,7 +360,7 @@ export class MapPanel {
     }
     this.picked = { x: pt.x, z: pt.z, yaw, road: pt.road };
     this.enableButtons(true);
-    this.info.textContent = "Picked: " + pt.road + " · " + Math.round(pt.x) + ", " + Math.round(pt.z) + " m from the centre";
+    this.info.textContent = "Picked: " + pt.road + " · x " + Math.round(pt.x) + " m, z " + Math.round(pt.z) + " m";
     this.draw();
   }
 

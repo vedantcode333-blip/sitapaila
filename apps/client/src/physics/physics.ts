@@ -57,6 +57,31 @@ export function addBuildingColliders(
   return count;
 }
 
+/** A kinematic box for another player's vehicle. The local car hits it and cannot pass through. */
+export function addRemoteVehicle(
+  world: RAPIER.World,
+  kind: "car" | "motorcycle",
+  x: number, y: number, z: number, yaw: number,
+): RAPIER.RigidBody {
+  const moto = kind === "motorcycle";
+  const body = world.createRigidBody(
+    RAPIER.RigidBodyDesc.kinematicPositionBased()
+      .setTranslation(x, y, z)
+      .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }),
+  );
+  world.createCollider(
+    RAPIER.ColliderDesc.cuboid(moto ? 0.45 : 1.05, moto ? 0.85 : 0.8, moto ? 1.1 : 2.3).setFriction(0.4),
+    body,
+  );
+  return body;
+}
+
+/** Move a remote vehicle box to the new network pose. */
+export function moveRemoteVehicle(body: RAPIER.RigidBody, x: number, y: number, z: number, yaw: number): void {
+  body.setNextKinematicTranslation({ x, y, z });
+  body.setNextKinematicRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+}
+
 export async function createPhysics(terrain: Terrain, spawn?: PhysicsSpawn | null): Promise<PhysicsWorld> {
   await RAPIER.init();
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });

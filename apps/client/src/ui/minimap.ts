@@ -36,6 +36,7 @@ export class Minimap {
     const view = Math.min(window.innerWidth, window.innerHeight);
     this.size = opts.size ?? Math.min(190, Math.max(128, Math.round(view * 0.3)));
     this.canvas = document.createElement("canvas");
+    this.canvas.className = "mm-canvas";
     this.canvas.width = this.size;
     this.canvas.height = this.size;
     this.canvas.style.position = "fixed";
