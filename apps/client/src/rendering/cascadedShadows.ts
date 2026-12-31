@@ -10,6 +10,7 @@ export class CascadedShadows {
   private csm: CSM | null = null;
   private plain: THREE.DirectionalLight | null = null;
   private done = new WeakSet<THREE.Material>();
+  private lastSync = 0;
 
   constructor(
     private scene: THREE.Scene,
@@ -26,15 +27,16 @@ export class CascadedShadows {
     const csm = new CSM({
       camera,
       parent: scene,
-      cascades: 4,
-      maxFar: 360,
+      cascades: 3,
+      maxFar: 260,
       mode: "practical",
-      shadowMapSize: 2048,
+      // 3 x 1024 costs about five times less than 4 x 2048 and still looks sharp near the car
+      shadowMapSize: 1024,
       lightDirection: new THREE.Vector3(0.35, 0.75, 0.25).normalize().negate(),
       lightIntensity: 1.5,
       lightNear: 10,
-      lightFar: 1500,
-      lightMargin: 100,
+      lightFar: 1200,
+      lightMargin: 80,
       shadowBias: -0.0004,
     });
     // the last cascade fades out, so the shadow edge does not show a hard line
@@ -42,7 +44,7 @@ export class CascadedShadows {
     for (const light of csm.lights) {
       light.color.set(0xfff4e0);
       light.shadow.normalBias = 0.05;
-      light.shadow.radius = 2.2;
+      light.shadow.radius = 2.0;
     }
     csm.updateFrustums();
     this.csm = csm;
@@ -53,8 +55,12 @@ export class CascadedShadows {
    * New models (cars, landmarks) add materials later, so call this each frame;
    * finished materials are remembered and skipped.
    */
-  syncMaterials(root: THREE.Object3D): void {
+  syncMaterials(root: THREE.Object3D, force = false): void {
     if (!this.csm) return;
+    // new models load rarely. Walking the whole scene every frame was costly, so check 4 times a second.
+    const now = performance.now();
+    if (!force && now - this.lastSync < 250) return;
+    this.lastSync = now;
     root.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!(mesh as any).isMesh && !(mesh as any).isInstancedMesh) return;

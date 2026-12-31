@@ -26,12 +26,16 @@ import { MultiplayerClient } from "./multiplayer/client";
 const app = document.getElementById("app")!;
 const hud = document.getElementById("hud")!;
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 const isMobile = /Mobi|Android|iPhone|iPad/i.test(window.navigator.userAgent) || (window.innerWidth < 768 && "ontouchstart" in window);
+// The post chain smooths edges with SMAA, so the canvas needs no antialias of its own.
+// A pixel ratio of 2 made high-DPI screens draw four times the pixels; 1.5 is still sharp.
+const MAX_PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5);
+renderer.setPixelRatio(MAX_PIXEL_RATIO);
 renderer.shadowMap.enabled = !isMobile;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// PCF soft shadows cost more per pixel than PCF and look almost the same at this shadow map size
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.64;
 app.appendChild(renderer.domElement);
@@ -459,6 +463,8 @@ async function load() {
     if (mod.maxSpeedBase) maxSpeedBase = mod.maxSpeedBase;
     if (mod.bikeMaxSpeedBase) bikeMaxSpeedBase = mod.bikeMaxSpeedBase;
   }).catch(() => {});
+  // register all loaded materials with the shadow system at once, so they do not recompile later
+  shadows.syncMaterials(scene, true);
   hud.textContent = "Sitapaila loaded (3 km). Roads:" + roads.length + " Buildings:" + buildings.length + " | WASD drive, R reset";
 }
 
@@ -483,7 +489,8 @@ const headlights: THREE.SpotLight[] = [];
   car.add(hl);
   car.add(target);
   hl.target = target;
-  hl.castShadow = true;
+  // headlight shadows added two more shadow maps every frame, even at noon
+  hl.castShadow = false;
   headlights.push(hl);
 }
 let carSpeed = 0;
@@ -623,6 +630,48 @@ function updateChaseCamera(dt: number, focus: THREE.Vector3, yaw: number) {
 
 const clock = new THREE.Clock();
 const sunDirTmp = new THREE.Vector3();
+
+// Adaptive quality: watch the real frame time. When the machine cannot keep up,
+// lower the render resolution step by step, then turn ambient occlusion off.
+const MIN_RENDER_SCALE = 0.6;
+let renderScale = 1;
+let gtaoOn = !isMobile;
+let perfTime = 0;
+let perfFrames = 0;
+function applyResolution() {
+  const pr = MAX_PIXEL_RATIO * renderScale;
+  renderer.setPixelRatio(pr);
+  composer.setPixelRatio(pr);
+}
+function adaptQuality(rawDt: number) {
+  if (rawDt > 1) return; // tab was in the background: skip that frame
+  perfTime += rawDt;
+  perfFrames++;
+  if (perfTime < 2) return;
+  const avg = perfTime / perfFrames;
+  perfTime = 0;
+  perfFrames = 0;
+  if (document.hidden) return;
+  if (avg > 1 / 42 && renderScale > MIN_RENDER_SCALE) {
+    renderScale = Math.max(MIN_RENDER_SCALE, renderScale - 0.15);
+    applyResolution();
+  } else if (avg < 1 / 57 && renderScale < 1) {
+    renderScale = Math.min(1, renderScale + 0.1);
+    applyResolution();
+  } else if (avg > 1 / 38 && renderScale <= MIN_RENDER_SCALE + 0.001 && gtaoOn) {
+    gtaoOn = false;
+    composer.setGtaoEnabled(false);
+  }
+}
+
+// HUD text and chunk visibility do not need an update every frame.
+let hudTimer = 0;
+let visTimer = 0;
+function setHud(text: string) {
+  if (hudTimer > 0) return;
+  if (hud.textContent !== text) hud.textContent = text;
+  hudTimer = 0.1;
+}
 let dayTime = 0.25; // 0..1
 let started = false;
 let rainEnabled = false;
@@ -637,9 +686,12 @@ rain.visible = false;
 scene.add(rain);
 let dbgLastStart = 0;
 function animate() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = clock.getDelta();
+  const dt = Math.min(rawDt, 0.05);
   // register materials of models that loaded after the last frame (cars, landmarks, water)
   shadows.syncMaterials(scene);
+  adaptQuality(rawDt);
+  if (hudTimer > 0) hudTimer = Math.max(0, hudTimer - dt);
   if (!started) { composer.render(); return; }
   dayTime = (dayTime + dt / 900) % 1;
   const sunAngle = dayTime * Math.PI * 2;
@@ -766,7 +818,7 @@ function animate() {
       if (minimap) minimap.update(car.position.x, car.position.z, carYaw);
       if (mp) mp.update(dt, car.position, carYaw, useMotorcycle ? "motorcycle" : "car");
       const touchMode = document.body.classList.contains("has-touch");
-      hud.textContent = "Speed " + (Math.abs(carSpeed) * 3.6).toFixed(0) + " km/h | Fuel " + fuel.toFixed(0) + "% | Damage " + damage.toFixed(0) + (offRoad ? " | Off road" : "") + (fuel <= 0 ? " | Tank empty: stop at a landmark to refuel" : fuel < 15 ? " | Fuel low" : "") + (navPrompt ? " | Nav " + navPrompt : "") + (missionActive ? " | Mission " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score " + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + (touchMode ? "" : " | WASD drive · R reset · G map · F exit · H repair · O mission · N nav");
+      setHud("Speed " + (Math.abs(carSpeed) * 3.6).toFixed(0) + " km/h | Fuel " + fuel.toFixed(0) + "% | Damage " + damage.toFixed(0) + (offRoad ? " | Off road" : "") + (fuel <= 0 ? " | Tank empty: stop at a landmark to refuel" : fuel < 15 ? " | Fuel low" : "") + (navPrompt ? " | Nav " + navPrompt : "") + (missionActive ? " | Mission " + (landmarkList[missionIndex % landmarkList.length]?.name ?? "") + " " + missionTimer.toFixed(0) + "s Score " + missionScore : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + (touchMode ? "" : " | WASD drive · R reset · G map · F exit · H repair · O mission · N nav"));
       updateSpeedo(Math.abs(carSpeed) * 3.6, topKmh, carSpeed < -0.3 ? "R" : "D");
       if (firstPerson) {
         cameraSnapped = false;
@@ -788,25 +840,29 @@ function animate() {
       // keep on terrain
       const terrainH = terrain ? terrain.heightAt(player.position.x, player.position.z) : player.position.y;
       player.position.y = terrainH + 1;
-      hud.textContent = "On foot | Fuel " + fuel.toFixed(0) + "% | Damage " + damage.toFixed(0) + (navPrompt ? " | Nav " + navPrompt : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + (document.body.classList.contains("has-touch") ? " | GAS/BRAKE walk" : " | WASD walk · F enter (near car)");
+      setHud("On foot | Fuel " + fuel.toFixed(0) + "% | Damage " + damage.toFixed(0) + (navPrompt ? " | Nav " + navPrompt : "") + (roomBrowserOpen && mp ? " | Rooms: " + mp.rooms.map((r: any) => r.room + "(" + r.count + ")").join(" ") : "") + (leaderboardOpen && mp ? " | LB: " + mp.leaderboard.map((r: any) => r.name + ":" + r.score).join(" ") : "") + (document.body.classList.contains("has-touch") ? " | GAS/BRAKE walk" : " | WASD walk · F enter (near car)"));
       updateSpeedo(0, (useMotorcycle ? bikeMaxSpeedBase : maxSpeedBase) * 3.6, "P");
       updateChaseCamera(dt, player.position, carYaw);
     }
     controls.update();
   }
   // Chunk centers sit at y = 0, but the valley is ~1300 m up. Compare on XZ only.
-  if (buildingsGroup) {
-    for (const child of buildingsGroup.children as THREE.Mesh[]) {
-      const center = child.userData.center as THREE.Vector3;
-      const dx = camera.position.x - center.x, dz = camera.position.z - center.z;
-      child.visible = dx * dx + dz * dz < 1000 * 1000;
+  visTimer -= dt;
+  if (visTimer <= 0) {
+    visTimer = 0.25;
+    if (buildingsGroup) {
+      for (const child of buildingsGroup.children as THREE.Mesh[]) {
+        const center = child.userData.center as THREE.Vector3;
+        const dx = camera.position.x - center.x, dz = camera.position.z - center.z;
+        child.visible = dx * dx + dz * dz < 1000 * 1000;
+      }
     }
-  }
-  if (roadsGroup) {
-    for (const child of roadsGroup.children as THREE.Mesh[]) {
-      const center = child.userData.center as THREE.Vector3;
-      const dx = camera.position.x - center.x, dz = camera.position.z - center.z;
-      child.visible = dx * dx + dz * dz < 1200 * 1200;
+    if (roadsGroup) {
+      for (const child of roadsGroup.children as THREE.Mesh[]) {
+        const center = child.userData.center as THREE.Vector3;
+        const dx = camera.position.x - center.x, dz = camera.position.z - center.z;
+        child.visible = dx * dx + dz * dz < 1200 * 1200;
+      }
     }
   }
   if (navRoute.length > 1) {
